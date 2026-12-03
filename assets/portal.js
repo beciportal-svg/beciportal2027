@@ -240,14 +240,16 @@ SCREENS.quote = async () => {
   const f = $('#qf');
   const read = () => ({ campus: $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v, room: $('[data-pick=room] [aria-pressed=true]', f)?.dataset.v, course: f.course.value, start: f.start.value, weeks: f.weeks.value, students: f.students.value });
   const calc = debounce(async () => {
+    if (!document.body.contains(f)) return;
     const v = read(); QS = v;
     try {
       const r = await api('quote_calc', v), p = r.price, n = Math.max(1, +v.students || 1);
+      if (!$('#qout')) return;
       $('#qout').innerHTML = `<div class="ln"><span>Tuition (${v.weeks} weeks)</span><b>${usd(p.tuition)}</b></div><div class="ln"><span>Accommodation (${v.weeks} weeks)</span><b>${usd(p.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(p.fee)}</b></div>
         ${n > 1 ? `<div class="ln"><span>Per student</span><b>${usd(p.per)}</b></div><div class="ln"><span>Students</span><b>× ${n}</b></div>` : ''}
         <div class="tot"><span>Total (USD)</span><b>${usd(p.total)}</b></div><div class="ln"><span>Dates</span><b>${fd(v.start)} – ${fd(r.end)}</b></div>
         <div class="avl">${bedPill(r.free)}<span>${r.free < n ? 'Not enough beds for ' + n + ' student' + (n > 1 ? 's' : '') + ' – try another room or date.' : 'Beds are open for these dates.'}</span></div>`;
-    } catch (e) { $('#qout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+    } catch (e) { if ($('#qout')) $('#qout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   });
   f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
     if (b.parentNode.dataset.pick === 'campus') $('[data-pick=room]', f).innerHTML = roomPicks(b.dataset.v, firstRoom(b.dataset.v)); calc(); });
@@ -270,6 +272,7 @@ SCREENS.rooms = async () => {
     RS = { start: f.start.value, weeks: f.weeks.value };
     try {
       const d = await api('rooms', RS);
+      if (!$('#rout')) return;
       $('#rh').textContent = `${fd(RS.start)} – ${fd(d.end)}`;
       $('#rout').innerHTML = `<div class="g3">${B.campuses.map(c => `<div class="rcard"><h3>${camp(c)}</h3>${roomsOf(c).map(x => { const g = d.grid[c]?.[x.id] || { free: 0, rooms: 0, beds: 0 }; const n = g.free, k = n <= 0 ? 'full' : n <= 2 ? 'lim' : 'ok';
           return `<div class="rrow"><div><b>${esc(rname(x))}</b><small>${x.cap} pax · ${g.rooms} room${g.rooms === 1 ? '' : 's'} · ${g.beds} beds</small></div><span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}</span></div>`; }).join('') || '<p class="note">No room types.</p>'}</div>`).join('')}</div>`;
@@ -320,11 +323,13 @@ SCREENS.register = async () => {
   const campusV = () => $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v;
   let free = 1;
   const upd = debounce(async () => {
+    if (!document.body.contains(f)) return;
     const v = { campus: campusV(), course: f.course.value, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 };
     const crs = B.courses.find(c => String(c.id) === v.course), rm = B.rooms.find(r => String(r.id) === v.room);
     let price = '', avl = '';
     try { const r = await api('quote_calc', v); free = r.free; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
+    if (!$('#rsum')) return;
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
     const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0, docs: !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
@@ -359,6 +364,7 @@ SCREENS.students = async () => {
   const load = async () => {
     try {
       let { list } = await api('students', SF);
+      if (!$('#sout')) return;
       if (SF.soon) { const t = B.today, lim = iso(new Date(Date.now() + 30 * 864e5)); list = list.filter(s => s.start_date && s.start_date >= t && s.start_date <= lim).sort((a, b) => a.start_date.localeCompare(b.start_date)); }
       $('#sout').innerHTML = `<p class="note" style="margin-bottom:8px">${list.length} student${list.length === 1 ? '' : 's'}</p>` + studentTable(list, false);
     } catch (e) { $('#sout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
