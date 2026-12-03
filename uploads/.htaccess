@@ -1,0 +1,2 @@
+# uploaded passports and forms: only api.php may read them
+Require all denied

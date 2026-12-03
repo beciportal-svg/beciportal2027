@@ -1,0 +1,19 @@
+# beciportal – Hostinger (Apache) rules
+Options -Indexes
+DirectoryIndex index.php
+
+# always use https
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# private files never open in a browser
+<FilesMatch "(^config\.php$|\.sqlite$|\.md$|\.sql$|^\.git|^\.env)">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 /\.git
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>

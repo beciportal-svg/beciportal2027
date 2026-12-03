@@ -1,0 +1,375 @@
+<?php
+/* beciportal – every screen talks to this file: api.php?a=<action>
+   Answers are JSON: {ok:true, ...} or {ok:false, err:"message people can read"}.
+   Every change needs the X-CSRF header, and every action checks the role on the server. */
+require __DIR__ . '/lib/boot.php';
+boot_web();
+header('Cache-Control: no-store');
+
+function out(array $d): void { header('Content-Type: application/json; charset=utf-8'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE); exit; }
+function fail(string $m, int $code = 400): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'err' => $m], JSON_UNESCAPED_UNICODE); exit; }
+function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if ($roles && !in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
+function str($k, int $max = 160): string { global $IN; return mb_substr(trim((string)($IN[$k] ?? '')), 0, $max); }
+function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
+
+if (!installed()) fail('beciportal is not set up yet. Open install.php first.', 503);
+
+$a = (string)($_GET['a'] ?? '');
+$IN = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('The page expired. Please reload.', 419);
+    $IN = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') ? (json_decode((string)file_get_contents('php://input'), true) ?: []) : $_POST;
+} elseif (!in_array($a, ['doc', 'csv_template'], true)) {
+    fail('Use POST.', 405);
+}
+
+/* which students this account may see */
+function scope(array $m, string $alias = 's'): array {
+    return $m['role'] === 'agent' ? ["$alias.agency_id = ?", [(int)$m['agency_id']]] : ['1=1', []];
+}
+function student_row(int $id, array $m): array {
+    [$w, $p] = scope($m);
+    $s = one("SELECT s.*, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ? AND $w", array_merge([$id], $p));
+    if (!$s) fail('Student not found.', 404);
+    return $s;
+}
+function boot_data(array $m): array {
+    return [
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'campuses' => CAMPUSES,
+        'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
+        'rooms' => all('SELECT id, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
+        'fee' => (float)setting('reg_fee', '100'),
+        'support' => cfg('support'),
+        'today' => today(),
+    ];
+}
+
+switch ($a) {
+
+/* ---------------- sign in / out ---------------- */
+case 'login':
+    if ($w = login_blocked()) fail("Too many wrong tries. Please wait $w minutes.", 429);
+    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?', [strtolower(str('email'))]);
+    if (!$u || !password_verify((string)($IN['password'] ?? ''), $u['hash'])) { login_fail(); fail('Wrong email or password.'); }
+    if ($u['role'] === 'agent' && $u['ast'] === 'pending') fail('Your agency is waiting for BECI to approve it. We will email you.');
+    if (!(int)$u['active'] || ($u['role'] === 'agent' && $u['ast'] !== 'approved')) fail('This account is turned off. Please contact BECI.');
+    login_ok($u);
+    out([]);
+
+case 'logout':
+    $_SESSION = []; session_regenerate_id(true);
+    out([]);
+
+case 'signup':
+    $agency = str('agency'); $email = strtolower(str('email')); $pw = (string)($IN['password'] ?? '');
+    if ($agency === '' || str('name') === '' || str('country') === '') fail('Please fill in every field.');
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email.');
+    if (strlen($pw) < 8) fail('The password needs at least 8 characters.');
+    if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
+    db()->beginTransaction();
+    q('INSERT INTO agencies (name, country, email, phone, status, source, created_at) VALUES (?,?,?,?,?,?,?)', [$agency, str('country', 80), $email, str('phone', 60), 'pending', 'portal', now()]);
+    $aid = (int)db()->lastInsertId();
+    q('INSERT INTO users (name, email, role, agency_id, hash, created_at) VALUES (?,?,?,?,?,?)', [str('name', 120), $email, 'agent', $aid, password_hash($pw, PASSWORD_DEFAULT), now()]);
+    db()->commit();
+    out(['msg' => 'Thank you! BECI will review your request and email you when your account is ready.']);
+
+case 'me':
+    $m = need();
+    out(boot_data($m));
+
+case 'pw_change':
+    $m = need();
+    if (!password_verify((string)($IN['old'] ?? ''), $m['hash'])) fail('Your current password is not right.');
+    $new = (string)($IN['new'] ?? '');
+    if (strlen($new) < 8) fail('The new password needs at least 8 characters.');
+    q('UPDATE users SET hash = ?, must_change = 0, v = v + 1 WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $m['id']]);
+    $_SESSION['uv'] = (int)$m['v'] + 1;
+    logit('password', 'changed own password');
+    out(['msg' => 'Password changed.']);
+
+/* ---------------- home ---------------- */
+case 'home':
+    $m = need();
+    [$w, $p] = scope($m);
+    $cnt = fn($extra, $pp = []) => (int)val("SELECT COUNT(*) FROM students s WHERE $w AND s.source = 'portal' $extra", array_merge($p, $pp));
+    [$wi, $pi] = $m['role'] === 'agent' ? ['agency_id = ?', [(int)$m['agency_id']]] : ['1=1', []];
+    $stats = [
+        'total' => (int)val("SELECT COUNT(*) FROM students s WHERE $w", $p),
+        'pending' => $cnt("AND s.status = 'pending'"),
+        'confirmed' => $cnt("AND s.status = 'confirmed'"),
+        'soon' => $cnt("AND s.status = 'confirmed' AND s.start_date BETWEEN ? AND ?", [today(), date('Y-m-d', strtotime('+30 days'))]),
+        'unpaid' => (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
+        'unpaidSum' => (float)val("SELECT COALESCE(SUM(total),0) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
+        'agenciesPending' => is_staff() ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
+    ];
+    $up = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
+        WHERE $w AND s.source = 'portal' AND s.status IN ('pending','confirmed') AND s.start_date >= ? ORDER BY s.start_date LIMIT 6", array_merge($p, [today()]));
+    $recent = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
+        WHERE $w AND s.source = 'portal' ORDER BY s.id DESC LIMIT 6", $p);
+    $overdue = (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid' AND due_date < ?", array_merge($pi, [today()]));
+    out(['stats' => $stats, 'upcoming' => $up, 'recent' => $recent, 'overdue' => $overdue]);
+
+/* ---------------- quotations ---------------- */
+case 'quote_calc':
+case 'quote_save':
+    $m = need('agent', 'super', 'sales');
+    $campus = str('campus'); $course = int_('course'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $n = max(1, min(30, int_('students') ?: 1));
+    if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$course]) || !one('SELECT id FROM room_types WHERE id = ? AND active = 1', [$room])) fail('Please choose campus, course, room and start date.');
+    $pr = price($course, $room, $weeks, $n);
+    $free = free_beds($campus, $room, $start, $weeks);
+    if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks)]);
+    if ($m['role'] !== 'agent') fail('Only agents save quotations.');
+    $no = next_no('Q');
+    q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [$no, $m['agency_id'], $m['id'], $campus, $course, $room, $start, $weeks, $n, $pr['total'], now()]);
+    out(['no' => $no]);
+
+case 'quotes':
+    $m = need();
+    [$w, $p] = $m['role'] === 'agent' ? ['q.agency_id = ?', [(int)$m['agency_id']]] : ['1=1', []];
+    out(['list' => all("SELECT q.*, a.name AS agency, c.name AS course, r.name AS room FROM quotes q JOIN agencies a ON a.id = q.agency_id JOIN courses c ON c.id = q.course_id JOIN room_types r ON r.id = q.room_type_id WHERE $w ORDER BY q.id DESC LIMIT 100", $p)]);
+
+/* ---------------- rooms ---------------- */
+case 'rooms':
+    need();
+    $start = str('start'); $weeks = max(1, min(52, int_('weeks')));
+    if (!valid_date($start)) fail('Choose a check-in date.');
+    $grid = [];
+    foreach (CAMPUSES as $c) foreach (all('SELECT id, rooms FROM room_types r JOIN inventory i ON i.room_type_id = r.id AND i.campus = ? WHERE r.active = 1', [$c]) as $r)
+        $grid[$c][$r['id']] = ['free' => free_beds($c, (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms']];
+    out(['grid' => $grid, 'end' => end_date($start, $weeks)]);
+
+/* ---------------- registration (with document upload) ---------------- */
+case 'register':
+    $m = need('agent', 'super', 'sales');
+    $aid = $m['role'] === 'agent' ? (int)$m['agency_id'] : int_('agency');
+    if (!one("SELECT id FROM agencies WHERE id = ? AND status = 'approved'", [$aid])) fail('Choose the agency for this student.');
+    $f = ['name' => mb_strtoupper(str('name', 160)), 'gender' => str('gender', 1), 'dob' => str('dob'), 'nat' => str('nationality', 60), 'pass' => strtoupper(str('passport', 40)),
+          'campus' => str('campus'), 'course' => int_('course'), 'room' => int_('room'), 'meal' => str('meal', 40), 'start' => str('start'), 'weeks' => max(1, min(52, int_('weeks')))];
+    if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
+    if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND active = 1', [$f['room']])) fail('Please choose campus, course, room and start date.');
+    if ($f['start'] < today()) fail('The start date is in the past.');
+    if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks']) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
+    // documents: passport copy and application form are required
+    $kinds = ['passport' => 'Passport copy', 'application' => 'Application form', 'flight' => 'Flight itinerary', 'other' => 'Other'];
+    $ok = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
+    $files = [];
+    foreach ($kinds as $k => $label) {
+        $u = $_FILES["doc_$k"] ?? null;
+        if (!$u || $u['error'] === UPLOAD_ERR_NO_FILE) { if (in_array($k, ['passport', 'application'], true)) fail("Please attach the $label."); continue; }
+        if ($u['error'] !== UPLOAD_ERR_OK) fail("The $label did not upload. Please try again.");
+        if ($u['size'] > 8 * 1024 * 1024) fail("The $label is bigger than 8 MB.");
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name']);
+        if (!isset($ok[$mime])) fail("The $label must be a PDF, JPG or PNG.");
+        $files[] = [$k, $label, $u, $mime, $ok[$mime]];
+    }
+    db()->beginTransaction();
+    $no = next_no('C');
+    q('INSERT INTO students (no, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$no, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name'), str('emer_contact'), str('notes', 1000), 'pending', now()]);
+    $sid = (int)db()->lastInsertId();
+    foreach ($files as [$k, $label, $u, $mime, $ext]) {
+        $stored = bin2hex(random_bytes(16)) . '.' . $ext;
+        if (!move_uploaded_file($u['tmp_name'], UPLOADS . '/' . $stored)) { db()->rollBack(); fail('Could not save the documents. Please try again.'); }
+        q('INSERT INTO documents (student_id, kind, orig_name, stored, size, mime, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?)', [$sid, $label, mb_substr(basename($u['name']), 0, 200), $stored, (int)$u['size'], $mime, $m['id'], now()]);
+    }
+    db()->commit();
+    logit('register', "$no {$f['name']}");
+    out(['id' => $sid, 'no' => $no]);
+
+/* ---------------- students ---------------- */
+case 'students':
+    $m = need();
+    [$w, $p] = scope($m);
+    $sql = "SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
+    if (($t = str('q')) !== '') { $sql .= ' AND (s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($p, "%$t%", "%$t%", "%$t%"); }
+    if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
+    if (in_array($st = str('status'), ['pending', 'confirmed', 'rejected', 'enrolled'], true)) { $sql .= ' AND s.status = ?'; $p[] = $st; }
+    if (is_staff() && ($ag = int_('agency'))) { $sql .= ' AND s.agency_id = ?'; $p[] = $ag; }
+    out(['list' => all($sql . ' ORDER BY s.id DESC LIMIT 500', $p)]);
+
+case 'student':
+    $m = need();
+    $s = student_row(int_('id'), $m);
+    $s['docs'] = all('SELECT id, kind, orig_name, size, created_at FROM documents WHERE student_id = ?', [$s['id']]);
+    $s['invoice'] = one('SELECT id, no, total, status FROM invoices WHERE student_id = ?', [$s['id']]);
+    if ($s['course_id']) $s['price'] = price((int)$s['course_id'], (int)$s['room_type_id'], (int)$s['weeks']);
+    if (is_staff() && $s['status'] === 'pending') $s['free'] = free_beds($s['campus'], (int)$s['room_type_id'], $s['start_date'], (int)$s['weeks'], (int)$s['id']);
+    out(['s' => $s]);
+
+case 'doc':   // GET api.php?a=doc&id=… – opens a document for people allowed to see the student
+    $m = need();
+    $d = one('SELECT * FROM documents WHERE id = ?', [(int)($_GET['id'] ?? 0)]);
+    if (!$d) fail('Not found.', 404);
+    student_row((int)$d['student_id'], $m);
+    $path = UPLOADS . '/' . basename($d['stored']);
+    if (!is_file($path)) fail('The file is missing.', 404);
+    header('Content-Type: ' . $d['mime']);
+    header('Content-Length: ' . filesize($path));
+    header('Content-Disposition: inline; filename="' . rawurlencode($d['orig_name']) . '"');
+    readfile($path); exit;
+
+case 'decide':   // approve or reject a registration
+    $m = need('super', 'sales');
+    $s = student_row(int_('id'), $m);
+    if ($s['status'] !== 'pending') fail('This registration was already decided.');
+    if (str('do') === 'approve') {
+        if (free_beds($s['campus'], (int)$s['room_type_id'], $s['start_date'], (int)$s['weeks'], (int)$s['id']) < 1) fail('There are not enough beds for these dates. Add rooms in Admin setup or reject.');
+        db()->beginTransaction();
+        q("UPDATE students SET status = 'confirmed', decided_by = ?, decided_at = ? WHERE id = ?", [$m['id'], now(), $s['id']]);
+        $iid = make_invoice((int)$s['id']);
+        db()->commit();
+        logit('approve', "{$s['no']} {$s['name']}");
+        out(['invoice' => $iid, 'msg' => "{$s['name']} confirmed · invoice issued"]);
+    }
+    $why = str('reason', 500);
+    if ($why === '') fail('Please write the reason for the agency.');
+    q("UPDATE students SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ?", [$why, $m['id'], now(), $s['id']]);
+    logit('reject', "{$s['no']} {$s['name']}: $why");
+    out(['msg' => "{$s['name']} rejected · the bed is free again"]);
+
+/* ---------------- invoices ---------------- */
+case 'invoices':
+    $m = need();
+    [$w, $p] = $m['role'] === 'agent' ? ['i.agency_id = ?', [(int)$m['agency_id']]] : ['1=1', []];
+    out(['list' => all("SELECT i.id, i.no, i.issue_date, i.due_date, i.total, i.status, s.name AS student, s.no AS sno, s.campus, a.name AS agency FROM invoices i JOIN students s ON s.id = i.student_id JOIN agencies a ON a.id = i.agency_id WHERE $w ORDER BY i.id DESC LIMIT 500", $p), 'today' => today()]);
+
+case 'invoice_paid':
+    $m = need('super', 'sales');
+    $i = one('SELECT * FROM invoices WHERE id = ?', [int_('id')]);
+    if (!$i) fail('Invoice not found.', 404);
+    $paid = !empty($IN['paid']);
+    q('UPDATE invoices SET status = ?, paid_at = ? WHERE id = ?', [$paid ? 'paid' : 'unpaid', $paid ? now() : null, $i['id']]);
+    logit($paid ? 'paid' : 'unpaid', $i['no']);
+    out(['msg' => $i['no'] . ($paid ? ' marked as paid' : ' marked as unpaid')]);
+
+/* ---------------- agencies (staff) ---------------- */
+case 'agencies':
+    need('super', 'sales');
+    out(['list' => all("SELECT a.*, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id) AS students, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id AND s.status = 'pending') AS pending,
+        (SELECT COUNT(*) FROM users u WHERE u.agency_id = a.id) AS users, (SELECT u.name FROM users u WHERE u.agency_id = a.id ORDER BY u.id LIMIT 1) AS contact FROM agencies a ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name")]);
+
+case 'agency_decide':
+    $m = need('super', 'sales');
+    $ag = one('SELECT * FROM agencies WHERE id = ?', [int_('id')]);
+    if (!$ag) fail('Agency not found.', 404);
+    $st = str('do') === 'approve' ? 'approved' : (str('do') === 'off' ? 'off' : 'rejected');
+    q('UPDATE agencies SET status = ? WHERE id = ?', [$st, $ag['id']]);
+    if ($st !== 'approved') q('UPDATE users SET v = v + 1 WHERE agency_id = ?', [$ag['id']]);   // signs their agents out
+    logit('agency_' . $st, $ag['name']);
+    out(['msg' => $ag['name'] . ' · ' . $st]);
+
+case 'agency_save':
+    $m = need('super', 'sales');
+    $name = str('name'); if ($name === '') fail('Write the agency name.');
+    if ($id = int_('id')) q('UPDATE agencies SET name = ?, country = ?, email = ?, phone = ? WHERE id = ?', [$name, str('country', 80), str('email'), str('phone', 60), $id]);
+    else q('INSERT INTO agencies (name, country, email, phone, status, source, created_at) VALUES (?,?,?,?,?,?,?)', [$name, str('country', 80), str('email'), str('phone', 60), 'approved', 'portal', now()]);
+    logit('agency_save', $name);
+    out(['msg' => 'Saved']);
+
+/* EduCare import: a CSV with columns  agency, country, student  (student may be empty).
+   New agencies are added as approved; students are added as "enrolled" so agents can see them. */
+case 'csv_template':
+    need('super', 'sales');
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="educare-import.csv"');
+    echo "agency,country,student\nABC Education,Korea,KIM MINJUN\nABC Education,Korea,LEE SOOYEON\nSakura Study,Japan,\n"; exit;
+
+case 'import_csv':
+    $m = need('super', 'sales');
+    $u = $_FILES['csv'] ?? null;
+    if (!$u || $u['error'] !== UPLOAD_ERR_OK) fail('Choose the CSV file exported from EduCare.');
+    if ($u['size'] > 5 * 1024 * 1024) fail('The file is bigger than 5 MB.');
+    $fh = fopen($u['tmp_name'], 'r'); $head = fgetcsv($fh) ?: [];
+    $head = array_map(fn($x) => strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string)$x))), $head);
+    $ia = array_search('agency', $head, true); $ic = array_search('country', $head, true); $is = array_search('student', $head, true);
+    if ($ia === false) fail('The first row must have the column names: agency, country, student');
+    $newA = 0; $newS = 0; $seen = 0;
+    db()->beginTransaction();
+    while (($r = fgetcsv($fh)) !== false) {
+        $an = trim((string)($r[$ia] ?? '')); if ($an === '') continue; $seen++;
+        $ag = one('SELECT id FROM agencies WHERE LOWER(name) = LOWER(?)', [$an]);
+        if (!$ag) { q('INSERT INTO agencies (name, country, status, source, created_at) VALUES (?,?,?,?,?)', [mb_substr($an, 0, 160), mb_substr(trim((string)($ic !== false ? ($r[$ic] ?? '') : '')), 0, 80), 'approved', 'educare', now()]); $aid = (int)db()->lastInsertId(); $newA++; }
+        else $aid = (int)$ag['id'];
+        $sn = $is !== false ? mb_strtoupper(trim((string)($r[$is] ?? ''))) : '';
+        if ($sn !== '' && !one('SELECT id FROM students WHERE agency_id = ? AND UPPER(name) = ?', [$aid, $sn])) {
+            q("INSERT INTO students (agency_id, source, name, status, created_at) VALUES (?, 'educare', ?, 'enrolled', ?)", [$aid, mb_substr($sn, 0, 160), now()]); $newS++;
+        }
+    }
+    db()->commit(); fclose($fh);
+    logit('import', "EduCare CSV: $seen rows, $newA new agencies, $newS new students");
+    out(['msg' => "Imported $seen rows · $newA new agencies · $newS new students"]);
+
+/* ---------------- admin setup (Super user) ---------------- */
+case 'setup':
+    need('super');
+    out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
+         'inv' => all('SELECT * FROM inventory'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', '')]);
+
+case 'setup_save':
+    need('super');
+    db()->beginTransaction();
+    foreach ((array)($IN['courses'] ?? []) as $i => $c) {
+        $name = mb_substr(trim((string)($c['name'] ?? '')), 0, 120); $wk = max(0, (float)($c['wk'] ?? 0)); $on = !empty($c['active']) ? 1 : 0;
+        if (!empty($c['id'])) q('UPDATE courses SET name = ?, price_week = ?, active = ?, sort = ? WHERE id = ?', [$name ?: 'Course', $wk, $on, $i, (int)$c['id']]);
+        elseif ($name !== '') q('INSERT INTO courses (name, price_week, active, sort) VALUES (?,?,?,?)', [$name, $wk, $on, $i]);
+    }
+    foreach ((array)($IN['rooms'] ?? []) as $i => $r) {
+        $name = mb_substr(trim((string)($r['name'] ?? '')), 0, 60); $wk = max(0, (float)($r['wk'] ?? 0)); $cap = max(1, min(12, (int)($r['cap'] ?? 1))); $on = !empty($r['active']) ? 1 : 0;
+        if (!empty($r['id'])) { $rid = (int)$r['id']; q('UPDATE room_types SET name = ?, cap = ?, price_week = ?, active = ?, sort = ? WHERE id = ?', [$name ?: 'Room', $cap, $wk, $on, $i, $rid]); }
+        elseif ($name !== '') { q('INSERT INTO room_types (name, cap, price_week, active, sort) VALUES (?,?,?,?,?)', [$name, $cap, $wk, $on, $i]); $rid = (int)db()->lastInsertId(); }
+        else continue;
+        foreach (CAMPUSES as $c) {
+            $n = max(0, (int)($r['inv'][$c] ?? 0));
+            if (one('SELECT rooms FROM inventory WHERE campus = ? AND room_type_id = ?', [$c, $rid])) q('UPDATE inventory SET rooms = ? WHERE campus = ? AND room_type_id = ?', [$n, $c, $rid]);
+            else q('INSERT INTO inventory (campus, room_type_id, rooms) VALUES (?,?,?)', [$c, $rid, $n]);
+        }
+    }
+    setting_set('reg_fee', max(0, (float)($IN['fee'] ?? 0)));
+    setting_set('bank', mb_substr((string)($IN['bank'] ?? ''), 0, 1000));
+    db()->commit();
+    logit('setup', 'prices / rooms saved');
+    out(['msg' => 'Saved. Quotes, room availability and new invoices use these now.']);
+
+/* ---------------- users & roles (Super user) ---------------- */
+case 'users':
+    need('super');
+    out(['list' => all('SELECT u.id, u.name, u.email, u.role, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 ELSE 2 END, a.name, u.name'),
+         'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name")]);
+
+case 'user_add':
+    $m = need('super');
+    $email = strtolower(str('email')); $role = str('role');
+    if (str('name') === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !isset(ROLES[$role])) fail('Write the name, a valid email and choose the role.');
+    if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
+    $aid = $role === 'agent' ? int_('agency') : null;
+    if ($role === 'agent' && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) fail('Choose the agency for this agent.');
+    $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
+    q('INSERT INTO users (name, email, role, agency_id, hash, must_change, created_at) VALUES (?,?,?,?,?,1,?)', [str('name', 120), $email, $role, $aid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
+    logit('user_add', "$email ($role)");
+    out(['temp' => $tmp]);
+
+case 'user_reset':
+    $m = need('super');
+    $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
+    $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
+    q('UPDATE users SET hash = ?, must_change = 1, v = v + 1 WHERE id = ?', [password_hash($tmp, PASSWORD_DEFAULT), $u['id']]);
+    logit('user_reset', $u['email']);
+    out(['temp' => $tmp]);
+
+case 'user_toggle':
+    $m = need('super');
+    $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
+    if ((int)$u['id'] === (int)$m['id']) fail('You cannot turn off your own account.');
+    if ($u['role'] === 'super' && (int)$u['active'] && (int)val("SELECT COUNT(*) FROM users WHERE role = 'super' AND active = 1") < 2) fail('At least one Super user must stay on.');
+    q('UPDATE users SET active = ?, v = v + 1 WHERE id = ?', [(int)$u['active'] ? 0 : 1, $u['id']]);
+    logit('user_toggle', $u['email']);
+    out(['msg' => $u['name'] . ((int)$u['active'] ? ' turned off' : ' turned on')]);
+
+case 'activity':
+    need('super');
+    out(['list' => all('SELECT l.*, u.name FROM activity l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 200')]);
+
+default:
+    fail('Unknown action.', 404);
+}

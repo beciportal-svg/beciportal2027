@@ -1,0 +1,5 @@
+config.php
+uploads/*
+!uploads/.htaccess
+*.sqlite
+.DS_Store

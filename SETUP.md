@@ -1,0 +1,57 @@
+# beciportal – setup guide
+
+beciportal is BECI's portal for partner agencies (Phase 1). Plain PHP + MySQL, made for Hostinger. It looks like BECI Studio.
+
+## Who can do what
+| Role | Can do |
+|---|---|
+| **Super user** (BECI) | Everything + **Admin setup** (course prices, room prices, rooms per campus, registration fee, bank details) + **Users & roles** |
+| **Sales manager** (BECI) | Approve new agencies, approve or reject registrations (approving issues the invoice), all students, mark invoices paid, import from EduCare |
+| **Agent** (partner agency) | Quotation, room availability, register students with documents, see **only their own** students and invoices |
+
+## Phase 1 flow
+1. Agency asks for an account on the sign-in page → Sales manager approves it (Approvals or Agencies).
+2. Agent gets a quotation and checks room availability.
+3. Agent registers a student with passport copy + application form → status **Pending approval** (the bed is held).
+4. Sales manager approves → **Confirmed** + **invoice issued automatically** (invoice.php → Print / Save as PDF).
+   Or rejects with a reason → the bed is free again and the agent sees the reason.
+5. When the money arrives, Sales manager marks the invoice **Paid**.
+
+## First install on Hostinger (once)
+1. **hPanel → Websites → your site** for beciportal (its own domain or subdomain, e.g. `portal.beciedu.com`). Make sure **SSL** is on.
+2. **Databases → MySQL Databases** → create a database + user. Write down: database name, user, password.
+3. **GitHub** (recommended): hPanel → **Advanced → GIT** → repository `https://github.com/yourdailydosofme/beciportal`, branch `main`, folder empty (public_html) → **Create**. Turn on **Auto deployment**. Every push to GitHub then updates the site.
+   Without GitHub: upload the files with **File Manager** into `public_html`.
+4. Open `https://your-domain/install.php` → choose **MySQL**, fill in the database details, your name, email and password → **Set up beciportal**.
+5. Sign in → **Admin setup** → set the real prices and **how many rooms** each campus has (rooms start at 0, so availability shows Full until you do). Add BECI's bank details.
+6. **Users & roles** → add the Sales manager(s) and the agents. Each gets a temporary password (shown once) and chooses their own at first sign-in.
+
+## EduCare
+Phase 1 imports from a file: **Agencies → Import from EduCare** → a CSV with columns `agency, country, student`.
+- New agencies are added (approved). Students appear in their agency's list marked **EduCare**.
+- Importing the same file again is safe: names already there are skipped.
+- Later, if EduCare gets an API, this can become automatic.
+
+## Private things – never in GitHub
+- `config.php` (database password) – made by install.php, listed in `.gitignore`.
+- `uploads/` (passports, forms) – only `api.php` can open them, and only for the right agency or BECI staff.
+
+## Safety built in
+- Passwords stored hashed; 5 wrong tries = 15 minutes wait; signed out after 8 hours.
+- Every change needs a security token (CSRF); every action checks the role on the server.
+- Agents only ever see their own agency's students, documents and invoices.
+- Uploads: PDF/JPG/PNG only (checked by content), max 8 MB, random file names.
+
+## Forgot password
+- Agent / Sales manager: the Super user → Users & roles → **New password**.
+- Super user locked out: phpMyAdmin → `users` table is the only way; ask for help before changing it.
+
+## Files
+| File | What it is |
+|---|---|
+| `index.php` | Sign-in page and the app |
+| `api.php` | Every action (JSON) – role checks live here |
+| `invoice.php` | Printable invoice |
+| `install.php` | One-time setup |
+| `lib/boot.php` | Database, sign-in, prices, room counting, invoices |
+| `assets/portal.css` / `portal.js` | Look (same as Studio) / screens |
