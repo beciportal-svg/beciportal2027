@@ -105,10 +105,21 @@ case 'home':
     ];
     $up = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
         WHERE $w AND s.source = 'portal' AND s.status IN ('pending','confirmed') AND s.start_date >= ? ORDER BY s.start_date LIMIT 6", array_merge($p, [today()]));
-    $recent = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
+    $recent = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, s.created_at, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
         WHERE $w AND s.source = 'portal' ORDER BY s.id DESC LIMIT 6", $p);
     $overdue = (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid' AND due_date < ?", array_merge($pi, [today()]));
-    out(['stats' => $stats, 'upcoming' => $up, 'recent' => $recent, 'overdue' => $overdue]);
+    $by = []; foreach (all("SELECT s.status, COUNT(*) AS n FROM students s WHERE $w GROUP BY s.status", $p) as $r) $by[$r['status']] = (int)$r['n'];
+    $soon14 = $cnt("AND s.status IN ('pending','confirmed') AND s.start_date BETWEEN ? AND ?", [today(), date('Y-m-d', strtotime('+14 days'))]);
+    $list = all("SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w ORDER BY s.id DESC LIMIT 6", $p);
+    out(['stats' => $stats, 'upcoming' => $up, 'recent' => $recent, 'overdue' => $overdue, 'byStatus' => (object)$by, 'soon14' => $soon14, 'list' => $list]);
+
+case 'calendar':   // arrivals and departures in one month (Key Schedule)
+    $m = need();
+    [$w, $p] = scope($m);
+    $ym = preg_match('/^\d{4}-\d{2}$/', str('month')) ? str('month') : date('Y-m');
+    $from = date('Y-m-d', strtotime("$ym-01 -7 days")); $to = date('Y-m-d', strtotime("$ym-01 +1 month +7 days"));
+    $base = "SELECT s.id, s.name, s.campus, s.start_date, s.end_date FROM students s WHERE $w AND s.status IN ('pending','confirmed')";
+    out(['arr' => all("$base AND s.start_date BETWEEN ? AND ?", array_merge($p, [$from, $to])), 'dep' => all("$base AND s.end_date BETWEEN ? AND ?", array_merge($p, [$from, $to]))]);
 
 /* ---------------- quotations ---------------- */
 case 'quote_calc':

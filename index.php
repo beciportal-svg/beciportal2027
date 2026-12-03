@@ -19,7 +19,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <meta name="theme-color" content="#121815">
 <meta name="color-scheme" content="light dark">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&family=Dancing+Script:wght@700&display=swap">
 <link rel="stylesheet" href="assets/portal.css?v=<?= $v('portal.css') ?>">
 </head>
 <body>
@@ -77,19 +77,41 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 })();
 </script>
 <?php else: ?>
-<div class="bar"><div class="in">
-  <a class="t" href="#home" aria-label="beciportal home"><img src="assets/logo-light.webp" alt="" width="57" height="34"><span>Portal<small>Partner agencies</small></span></a>
-  <nav class="nav" id="nav" aria-label="Sections"></nav>
-  <span class="sp"></span>
-  <div class="acc"><button class="accb" type="button" id="accBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accM"><span class="av" id="accAv">?</span><span class="an" id="meChip"></span><svg class="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <div class="accm" id="accM" role="menu" hidden>
-      <div class="acch"><span class="av avbig" id="accAv2">?</span><div><b id="accName"></b><small id="accRole"></small></div></div>
-      <button role="menuitem" type="button" data-go="pw">Change my password</button>
-      <button role="menuitem" type="button" data-go="help">What can my account do?</button>
-      <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>
-    </div></div>
-</div><span class="stripe" aria-hidden="true"><i style="background:#008F4A"></i><i style="background:#8f1a23"></i><i style="background:#1f4f9a"></i></span></div>
-<main id="view" tabindex="-1"><div class="sk"></div><div class="sk"></div></main>
+<div class="shell">
+<aside class="side" id="side" aria-label="Menu">
+  <div class="sbrand"><img src="assets/logo-light.webp" alt="Api Beci International Language Academy" width="120" height="72"><b>Agency Portal</b><small>B2B Partner System</small></div>
+  <nav class="snav" id="nav" aria-label="Sections"></nav>
+  <svg class="mtn" viewBox="0 0 260 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6f93"/><stop offset="1" stop-color="#1b4466"/></linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#245375"/><stop offset="1" stop-color="#0e3150"/></linearGradient>
+    <linearGradient id="m3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f3352"/><stop offset="1" stop-color="#06213a"/></linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc3e0" stop-opacity="0"/><stop offset=".6" stop-color="#9cc3e0" stop-opacity=".16"/><stop offset="1" stop-color="#9cc3e0" stop-opacity="0"/></linearGradient></defs>
+    <path d="M0 96 L38 74 L62 82 L104 46 L128 58 L150 50 L196 80 L222 70 L260 88 V190 H0Z" fill="url(#m1)" opacity=".75"/>
+    <rect x="0" y="80" width="260" height="44" fill="url(#mist)"/>
+    <path d="M0 122 L26 108 L44 114 L70 96 L92 106 L118 92 L146 110 L172 100 L206 118 L232 108 L260 120 V190 H0Z" fill="url(#m2)"/>
+    <path d="M0 148 L18 140 L30 146 L48 132 L60 140 L84 128 L100 138 L126 130 L150 144 L176 134 L196 146 L224 136 L260 150 V190 H0Z" fill="url(#m3)"/>
+    </svg>
+  <a class="ssup" id="supLink" href="#"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4" height="6" rx="1.6"/><rect x="17" y="13.5" width="4" height="6" rx="1.6"/><path d="M19 19.5a3 3 0 0 1-3 2.5h-2.5"/></svg><span><b>Partner Support</b><small id="supMail"><?= h(cfg('support')) ?></small></span><i aria-hidden="true">›</i></a>
+</aside>
+<div class="sdim" id="sdim" hidden></div>
+<div class="mainc">
+  <header class="top">
+    <button type="button" class="ib hamb" id="hamb" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+    <a class="ttl" href="#home"><b>Api Beci</b><span aria-hidden="true">|</span>Agency Portal</a>
+    <span class="sp"></span>
+    <div class="bellw"><button type="button" class="ib" id="bellBtn" aria-label="To-do and alerts" aria-expanded="false" aria-controls="bellP"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/></svg><i class="bdot" id="bellDot" hidden></i></button>
+      <div class="bellp" id="bellP" hidden><div class="bellh"><b>To-do &amp; alerts</b><a href="#home" class="lnk">Dashboard ›</a></div><div id="bellL"></div></div></div>
+    <span class="tsep" aria-hidden="true"></span>
+    <div class="acc"><button class="accb" type="button" id="accBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accM"><span class="av" id="accAv">?</span><span class="an" id="meChip"></span><svg class="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="accm" id="accM" role="menu" hidden>
+        <div class="acch"><span class="av avbig" id="accAv2">?</span><div><b id="accName"></b><small id="accRole"></small></div></div>
+        <button role="menuitem" type="button" data-go="pw">Change my password</button>
+        <button role="menuitem" type="button" data-go="help">What can my account do?</button>
+        <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>
+      </div></div>
+  </header>
+  <main id="view" tabindex="-1"><div class="sk"></div><div class="sk"></div></main>
+</div></div>
 <nav class="tabbar" id="tabbar" aria-label="Quick sections"></nav>
 <button type="button" class="mbfab" id="mbFab" aria-label="Ask Mabi what your account can do"><span class="mbav"><?= $MABI ?></span></button>
 <dialog id="dlg" class="sheet"><div id="dlgBody"></div></dialog>
