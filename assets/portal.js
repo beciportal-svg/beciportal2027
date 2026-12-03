@@ -35,6 +35,9 @@ const pill = s => `<span class="st ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
 const camp = c => c ? `<span class="cp ${esc(c)}">${esc(c)}</span>` : '—';
 const bedPill = n => n <= 0 ? '<span class="st full">Full</span>' : n <= 2 ? `<span class="st lim">Limited · ${n}</span>` : `<span class="st ok">${n} beds free</span>`;
 const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(t)}</option>`).join('');
+const rname = r => r ? (r.campus === 'EOP' && r.building ? r.building.replace(/^EOP /, '') + ' · ' : '') + r.name : '';
+const roomsOf = c => B.rooms.filter(r => r.campus === c);
+const firstRoom = c => roomsOf(c)[0]?.id || '';
 const WEEKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24];
 const NATS = ['Korea', 'Japan', 'Taiwan', 'China', 'Vietnam', 'Thailand', 'Mongolia', 'Saudi Arabia', 'Türkiye', 'Russia', 'Brazil', 'Other'];
 let tt;
@@ -179,14 +182,15 @@ function studentTable(list, compact) {
 /* ---------- Quotation ---------- */
 let QS = null;
 SCREENS.quote = async () => {
-  const q = QS || { campus: 'City', course: B.courses[0]?.id, room: B.rooms[1]?.id || B.rooms[0]?.id, start: nextMonday(), weeks: 8, students: 1 };
+  const q = QS || { campus: 'City', course: B.courses[0]?.id, room: firstRoom('City'), start: nextMonday(), weeks: 8, students: 1 };
+  const roomPicks = (c, sel) => roomsOf(c).map(r => `<button type="button" data-v="${r.id}" aria-pressed="${String(r.id) === String(sel)}">${esc(rname(r))}<br><small style="font-weight:600">${r.cap} pax${+r.wk ? ' · ' + usd(r.wk) + '/wk' : ''}</small></button>`).join('') || '<p class="note">No room types for this campus yet (Admin setup).</p>';
   const ql = await api('quotes');
   paint(head('Quotation', 'Pick a campus, course and room. The price updates as you choose.') + `
   <div class="g2"><form class="card" id="qf" novalidate>
     <fieldset class="fs"><legend><i>1</i>Course &amp; accommodation</legend>
       <label class="f">Campus<div class="pick" data-pick="campus">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === q.campus}">${c}</button>`).join('')}</div></label>
       <label class="f">Course<select name="course">${opts(B.courses.map(c => [c.id, `${c.name} · ${usd(c.wk)}/week`]), q.course)}</select></label>
-      <label class="f">Room type<div class="pick" data-pick="room">${B.rooms.map(r => `<button type="button" data-v="${r.id}" aria-pressed="${String(r.id) === String(q.room)}">${esc(r.name)}<br><small style="font-weight:600">${r.cap} pax · ${usd(r.wk)}/wk</small></button>`).join('')}</div></label>
+      <label class="f">Room type<div class="pick" data-pick="room">${roomPicks(q.campus, q.room)}</div></label>
     </fieldset>
     <fieldset class="fs"><legend><i>2</i>Dates &amp; students</legend>
       <div class="fg"><label class="f">Start date<input type="date" name="start" value="${esc(q.start)}"></label>
@@ -212,7 +216,8 @@ SCREENS.quote = async () => {
         <div class="avl">${bedPill(r.free)}<span>${r.free < n ? 'Not enough beds for ' + n + ' student' + (n > 1 ? 's' : '') + ' – try another room or date.' : 'Beds are open for these dates.'}</span></div>`;
     } catch (e) { $('#qout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   });
-  f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); calc(); });
+  f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (b.parentNode.dataset.pick === 'campus') $('[data-pick=room]', f).innerHTML = roomPicks(b.dataset.v, firstRoom(b.dataset.v)); calc(); });
   f.addEventListener('input', calc); f.addEventListener('change', calc); calc();
   f.addEventListener('submit', async e => { e.preventDefault(); try { const r = await api('quote_save', read()); toast('Quotation ' + r.no + ' saved'); SCREENS.quote(); } catch (er) { toast(er.message); } });
   $('#q2r')?.addEventListener('click', () => { REG = read(); go('register'); });
@@ -233,8 +238,8 @@ SCREENS.rooms = async () => {
     try {
       const d = await api('rooms', RS);
       $('#rh').textContent = `${fd(RS.start)} – ${fd(d.end)}`;
-      $('#rout').innerHTML = `<div class="tw"><table class="t rg"><thead><tr><th>Campus</th>${B.rooms.map(x => `<th style="text-align:center">${esc(x.name)}<small style="display:block;font-weight:600">${x.cap} pax</small></th>`).join('')}</tr></thead><tbody>
-        ${B.campuses.map(c => `<tr><td>${camp(c)}</td>${B.rooms.map(x => { const g = d.grid[c]?.[x.id]; const n = g ? g.free : 0; const k = n <= 0 ? 'full' : n <= 2 ? 'lim' : 'ok'; return `<td><span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}<small>${g ? g.rooms + ' room' + (g.rooms === 1 ? '' : 's') : 'no rooms'}</small></span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+      $('#rout').innerHTML = `<div class="g3">${B.campuses.map(c => `<div class="rcard"><h3>${camp(c)}</h3>${roomsOf(c).map(x => { const g = d.grid[c]?.[x.id] || { free: 0, rooms: 0, beds: 0 }; const n = g.free, k = n <= 0 ? 'full' : n <= 2 ? 'lim' : 'ok';
+          return `<div class="rrow"><div><b>${esc(rname(x))}</b><small>${x.cap} pax · ${g.rooms} room${g.rooms === 1 ? '' : 's'} · ${g.beds} beds</small></div><span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}</span></div>`; }).join('') || '<p class="note">No room types.</p>'}</div>`).join('')}</div>`;
     } catch (e) { $('#rout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
   f.addEventListener('change', load); load();
@@ -243,7 +248,9 @@ SCREENS.rooms = async () => {
 /* ---------- Register student ---------- */
 let REG = null, AGS = null;
 SCREENS.register = async () => {
-  const p = Object.assign({ campus: 'City', course: B.courses[0]?.id, room: B.rooms[1]?.id || B.rooms[0]?.id, start: nextMonday(), weeks: 8 }, REG || {});
+  const p = Object.assign({ campus: 'City', course: B.courses[0]?.id, start: nextMonday(), weeks: 8 }, REG || {});
+  if (!roomsOf(p.campus).some(r => String(r.id) === String(p.room))) p.room = firstRoom(p.campus);
+  const roomOpts = (c, sel) => opts(roomsOf(c).map(r => [r.id, `${rname(r)} (${r.cap} pax)`]), sel);
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   paint(head('Register a student', 'BECI reviews every registration. When it is approved, the invoice appears in Invoices.') + `
   <div class="g2"><form class="card" id="rgf" novalidate>
@@ -257,7 +264,7 @@ SCREENS.register = async () => {
     <fieldset class="fs"><legend><i>2</i>Course &amp; accommodation</legend>
       <label class="f"><span>Campus <span class="req">*</span></span><div class="pick" data-pick="campus">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === p.campus}">${c}</button>`).join('')}</div></label>
       <div class="fg"><label class="f"><span>Course <span class="req">*</span></span><select name="course">${opts(B.courses.map(c => [c.id, c.name]), p.course)}</select></label>
-      <label class="f"><span>Room type <span class="req">*</span></span><select name="room">${opts(B.rooms.map(r => [r.id, `${r.name} (${r.cap} pax)`]), p.room)}</select></label>
+      <label class="f"><span>Room type <span class="req">*</span></span><select name="room">${roomOpts(p.campus, p.room)}</select></label>
       <label class="f">Meal plan<select name="meal">${opts([['3 meals (weekdays)', '3 meals (weekdays)'], ['3 meals (every day)', '3 meals (every day)']], '')}</select></label>
       <label class="f"><span>Start date <span class="req">*</span></span><input type="date" name="start" value="${esc(p.start)}" min="${esc(B.today)}"></label>
       <label class="f"><span>Duration <span class="req">*</span></span><select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), p.weeks)}</select></label></div></fieldset>
@@ -281,12 +288,12 @@ SCREENS.register = async () => {
     const v = { campus: campusV(), course: f.course.value, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 };
     const crs = B.courses.find(c => String(c.id) === v.course), rm = B.rooms.find(r => String(r.id) === v.room);
     let price = '', avl = '';
-    try { const r = await api('quote_calc', v); free = r.free; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rm?.name || '') + ' rooms at ' + esc(v.campus)}</span></div>`; }
+    try { const r = await api('quote_calc', v); free = r.free; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
-    $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rm?.name || '')} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
+    $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
     $('#rgo').disabled = free < 1;
   }, 200);
-  f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
+  f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
   $('#rgo').addEventListener('click', async () => {
     const miss = $$('[required]', f).find(x => x.type === 'file' ? !x.files.length : !x.value.trim());
@@ -464,25 +471,24 @@ function confirmSheet(title, text, yes = 'Yes, continue') {
 /* ---------- Admin setup (Super user) ---------- */
 SCREENS.setup = async () => {
   const d = await api('setup');
-  const inv = (rid, c) => d.inv.find(x => x.room_type_id == rid && x.campus === c)?.rooms ?? 0;
   const crow = c => `<tr data-id="${c.id || ''}"><td><input type="text" data-k="name" value="${esc(c.name || '')}" placeholder="Course name"></td><td><input type="number" data-k="wk" min="0" step="1" value="${c.price_week ?? ''}"></td><td><input class="tg" type="checkbox" data-k="active" ${c.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
-  const rrow = r => `<tr data-id="${r.id || ''}"><td><input type="text" data-k="name" value="${esc(r.name || '')}" placeholder="Room name"></td><td><input type="number" data-k="cap" min="1" max="12" value="${r.cap ?? 1}"></td><td><input type="number" data-k="wk" min="0" value="${r.price_week ?? ''}"></td>
-    ${B.campuses.map(c => `<td><input type="number" data-inv="${c}" min="0" value="${r.id ? inv(r.id, c) : 0}"></td>`).join('')}<td><input class="tg" type="checkbox" data-k="active" ${r.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
+  const rrow = r => `<tr data-id="${r.id || ''}"><td><select data-k="campus">${opts(B.campuses.map(c => [c, c]), r.campus || 'EOP')}</select></td><td><input type="text" data-k="building" value="${esc(r.building || '')}" placeholder="Building (optional)"></td><td><input type="text" data-k="name" value="${esc(r.name || '')}" placeholder="Room type"></td>
+    <td><input type="number" data-k="cap" min="1" max="12" value="${r.cap ?? 1}"></td><td><input type="number" data-k="wk" min="0" value="${+r.price_week ? r.price_week : ''}" placeholder="set"></td><td><input type="number" data-k="rooms" min="0" value="${r.rooms ?? 0}"></td><td><input class="tg" type="checkbox" data-k="active" ${r.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
   paint(head('Admin setup', 'Prices and rooms used for quotations, room availability and new invoices. Invoices already issued keep their old prices.', '<button class="b p big" type="button" id="suSave">Save setup</button>') + `
   <div class="stack-y setup">
     <section class="card"><div class="ch"><h2>Courses · price per week (USD)</h2><button class="b" type="button" id="addC">${ic('plus', '')}Add course</button></div>
       <div class="tw"><table class="t" id="tc"><thead><tr><th>Course</th><th>$ / week</th><th>On</th></tr></thead><tbody>${d.courses.map(crow).join('')}</tbody></table></div></section>
-    <section class="card"><div class="ch"><h2>Rooms · price per week and number of rooms per campus</h2><button class="b" type="button" id="addR">${ic('plus', '')}Add room type</button></div>
-      <div class="tw"><table class="t" id="tr"><thead><tr><th>Room type</th><th>Beds per room</th><th>$ / week</th>${B.campuses.map(c => `<th>Rooms at ${c}</th>`).join('')}<th>On</th></tr></thead><tbody>${d.rooms.map(rrow).join('')}</tbody></table></div>
+    <section class="card"><div class="ch"><h2>Room types · per campus</h2><button class="b" type="button" id="addR">${ic('plus', '')}Add room type</button></div>
+      <div class="tw"><table class="t" id="tr"><thead><tr><th>Campus</th><th>Building</th><th>Room type</th><th>Beds per room</th><th>$ / week</th><th>Number of rooms</th><th>On</th></tr></thead><tbody>${d.rooms.map(rrow).join('')}</tbody></table></div>
       <p class="note">Open beds = rooms × beds per room − students already booked for those dates.</p></section>
     <section class="card"><h2>Fees &amp; payment details</h2><div class="fg"><label class="f">Registration fee (USD, once per student)<input type="number" id="fee" min="0" value="${d.fee}"></label>
       <label class="f">Bank details printed on every invoice<textarea id="bank" rows="5">${esc(d.bank)}</textarea></label></div></section></div>`);
   $('#addC').onclick = () => $('#tc tbody').insertAdjacentHTML('beforeend', crow({ active: 1 }));
-  $('#addR').onclick = () => $('#tr tbody').insertAdjacentHTML('beforeend', rrow({ active: 1, cap: 2 }));
+  $('#addR').onclick = () => $('#tr tbody').insertAdjacentHTML('beforeend', rrow({ active: 1, cap: 2, rooms: 0 }));
   $('#suSave').onclick = async () => {
     const rd = (tr, ks) => Object.fromEntries(ks.map(k => { const i = $(`[data-k=${k}]`, tr); return [k, i.type === 'checkbox' ? i.checked : i.value]; }));
     const courses = $$('#tc tbody tr').map(tr => ({ id: tr.dataset.id || 0, ...rd(tr, ['name', 'wk', 'active']) }));
-    const rooms = $$('#tr tbody tr').map(tr => ({ id: tr.dataset.id || 0, ...rd(tr, ['name', 'cap', 'wk', 'active']), inv: Object.fromEntries($$('[data-inv]', tr).map(i => [i.dataset.inv, i.value])) }));
+    const rooms = $$('#tr tbody tr').map(tr => ({ id: tr.dataset.id || 0, ...rd(tr, ['campus', 'building', 'name', 'cap', 'wk', 'rooms', 'active']) }));
     try { const r = await api('setup_save', { courses, rooms, fee: $('#fee').value, bank: $('#bank').value }); toast(r.msg); B = await api('me'); SCREENS.setup(); } catch (e) { toast(e.message); }
   };
 };

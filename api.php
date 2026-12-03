@@ -29,7 +29,7 @@ function scope(array $m, string $alias = 's'): array {
 }
 function student_row(int $id, array $m): array {
     [$w, $p] = scope($m);
-    $s = one("SELECT s.*, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ? AND $w", array_merge([$id], $p));
+    $s = one("SELECT s.*, a.name AS agency, c.name AS course, CASE WHEN r.campus = 'EOP' AND r.building <> '' THEN " . (cfg('driver') === 'sqlite' ? "REPLACE(r.building, 'EOP ', '') || ' · ' || r.name" : "CONCAT(REPLACE(r.building, 'EOP ', ''), ' · ', r.name)") . " ELSE r.name END AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ? AND $w", array_merge([$id], $p));
     if (!$s) fail('Student not found.', 404);
     return $s;
 }
@@ -38,7 +38,7 @@ function boot_data(array $m): array {
         'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
-        'rooms' => all('SELECT id, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
+        'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
         'fee' => (float)setting('reg_fee', '100'),
         'support' => cfg('support'),
         'today' => today(),
@@ -115,7 +115,7 @@ case 'quote_calc':
 case 'quote_save':
     $m = need('agent', 'super', 'sales');
     $campus = str('campus'); $course = int_('course'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $n = max(1, min(30, int_('students') ?: 1));
-    if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$course]) || !one('SELECT id FROM room_types WHERE id = ? AND active = 1', [$room])) fail('Please choose campus, course, room and start date.');
+    if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$course]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$room, $campus])) fail('Please choose campus, course, room and start date.');
     $pr = price($course, $room, $weeks, $n);
     $free = free_beds($campus, $room, $start, $weeks);
     if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks)]);
@@ -136,8 +136,8 @@ case 'rooms':
     $start = str('start'); $weeks = max(1, min(52, int_('weeks')));
     if (!valid_date($start)) fail('Choose a check-in date.');
     $grid = [];
-    foreach (CAMPUSES as $c) foreach (all('SELECT id, rooms FROM room_types r JOIN inventory i ON i.room_type_id = r.id AND i.campus = ? WHERE r.active = 1', [$c]) as $r)
-        $grid[$c][$r['id']] = ['free' => free_beds($c, (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms']];
+    foreach (all('SELECT id, campus, rooms, cap FROM room_types WHERE active = 1 ORDER BY sort, id') as $r)
+        $grid[$r['campus']][$r['id']] = ['free' => free_beds($r['campus'], (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms'], 'beds' => (int)$r['rooms'] * (int)$r['cap']];
     out(['grid' => $grid, 'end' => end_date($start, $weeks)]);
 
 /* ---------------- registration (with document upload) ---------------- */
@@ -148,7 +148,7 @@ case 'register':
     $f = ['name' => mb_strtoupper(str('name', 160)), 'gender' => str('gender', 1), 'dob' => str('dob'), 'nat' => str('nationality', 60), 'pass' => strtoupper(str('passport', 40)),
           'campus' => str('campus'), 'course' => int_('course'), 'room' => int_('room'), 'meal' => str('meal', 40), 'start' => str('start'), 'weeks' => max(1, min(52, int_('weeks')))];
     if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
-    if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND active = 1', [$f['room']])) fail('Please choose campus, course, room and start date.');
+    if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
     if ($f['start'] < today()) fail('The start date is in the past.');
     if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks']) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
     // documents: passport copy and application form are required
@@ -304,7 +304,7 @@ case 'import_csv':
 case 'setup':
     need('super');
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
-         'inv' => all('SELECT * FROM inventory'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', '')]);
+         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', '')]);
 
 case 'setup_save':
     need('super');
@@ -315,15 +315,11 @@ case 'setup_save':
         elseif ($name !== '') q('INSERT INTO courses (name, price_week, active, sort) VALUES (?,?,?,?)', [$name, $wk, $on, $i]);
     }
     foreach ((array)($IN['rooms'] ?? []) as $i => $r) {
-        $name = mb_substr(trim((string)($r['name'] ?? '')), 0, 60); $wk = max(0, (float)($r['wk'] ?? 0)); $cap = max(1, min(12, (int)($r['cap'] ?? 1))); $on = !empty($r['active']) ? 1 : 0;
-        if (!empty($r['id'])) { $rid = (int)$r['id']; q('UPDATE room_types SET name = ?, cap = ?, price_week = ?, active = ?, sort = ? WHERE id = ?', [$name ?: 'Room', $cap, $wk, $on, $i, $rid]); }
-        elseif ($name !== '') { q('INSERT INTO room_types (name, cap, price_week, active, sort) VALUES (?,?,?,?,?)', [$name, $cap, $wk, $on, $i]); $rid = (int)db()->lastInsertId(); }
-        else continue;
-        foreach (CAMPUSES as $c) {
-            $n = max(0, (int)($r['inv'][$c] ?? 0));
-            if (one('SELECT rooms FROM inventory WHERE campus = ? AND room_type_id = ?', [$c, $rid])) q('UPDATE inventory SET rooms = ? WHERE campus = ? AND room_type_id = ?', [$n, $c, $rid]);
-            else q('INSERT INTO inventory (campus, room_type_id, rooms) VALUES (?,?,?)', [$c, $rid, $n]);
-        }
+        $camp = in_array($r['campus'] ?? '', CAMPUSES, true) ? $r['campus'] : 'EOP';
+        $name = mb_substr(trim((string)($r['name'] ?? '')), 0, 80); $bld = mb_substr(trim((string)($r['building'] ?? '')), 0, 80);
+        $wk = max(0, (float)($r['wk'] ?? 0)); $cap = max(1, min(12, (int)($r['cap'] ?? 1))); $n = max(0, (int)($r['rooms'] ?? 0)); $on = !empty($r['active']) ? 1 : 0;
+        if (!empty($r['id'])) q('UPDATE room_types SET campus = ?, building = ?, name = ?, cap = ?, price_week = ?, rooms = ?, active = ?, sort = ? WHERE id = ?', [$camp, $bld, $name ?: 'Room', $cap, $wk, $n, $on, $i, (int)$r['id']]);
+        elseif ($name !== '') q('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, active, sort) VALUES (?,?,?,?,?,?,?,?)', [$camp, $bld, $name, $cap, $wk, $n, $on, $i]);
     }
     setting_set('reg_fee', max(0, (float)($IN['fee'] ?? 0)));
     setting_set('bank', mb_substr((string)($IN['bank'] ?? ''), 0, 1000));

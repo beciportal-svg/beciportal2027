@@ -124,8 +124,9 @@ function price(int $course, int $room, int $weeks, int $n = 1): array {
 function end_date(string $start, int $weeks): string { return date('Y-m-d', strtotime($start . ' +' . ($weeks * 7 - 2) . ' days')); }
 /* open beds for a campus + room type between two dates (pending and confirmed students hold a bed) */
 function free_beds(string $campus, int $room, string $start, int $weeks, int $skip = 0): int {
-    $cap = (int)val('SELECT cap FROM room_types WHERE id = ?', [$room]);
-    $rooms = (int)val('SELECT rooms FROM inventory WHERE campus = ? AND room_type_id = ?', [$campus, $room]);
+    $r = one('SELECT cap, rooms FROM room_types WHERE id = ? AND campus = ?', [$room, $campus]);
+    if (!$r) return 0;
+    $cap = (int)$r['cap']; $rooms = (int)$r['rooms'];
     $end = end_date($start, $weeks);
     $used = (int)val("SELECT COUNT(*) FROM students WHERE campus = ? AND room_type_id = ? AND status IN ('pending','confirmed') AND id <> ? AND start_date <= ? AND end_date >= ?",
         [$campus, $room, $skip, $end, $start]);
@@ -135,11 +136,11 @@ function valid_date(string $d): bool { $t = DateTime::createFromFormat('Y-m-d', 
 
 /* ---------- invoice: made automatically when a registration is approved ---------- */
 function make_invoice(int $sid): int {
-    $s = one('SELECT s.*, c.name AS course, r.name AS room FROM students s JOIN courses c ON c.id = s.course_id JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ?', [$sid]);
+    $s = one('SELECT s.*, c.name AS course, r.name AS room, r.building AS bld FROM students s JOIN courses c ON c.id = s.course_id JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ?', [$sid]);
     $p = price((int)$s['course_id'], (int)$s['room_type_id'], (int)$s['weeks']);
     $lines = [
         ["Tuition: {$s['course']} ({$s['weeks']} weeks)", $p['tuition']],
-        ["Accommodation: {$s['room']} room, {$s['campus']} Campus ({$s['weeks']} weeks)", $p['room']],
+        ["Accommodation: " . ($s['campus'] === 'EOP' && $s['bld'] ? str_replace('EOP ', '', $s['bld']) . ' · ' : '') . "{$s['room']}, {$s['campus']} Campus ({$s['weeks']} weeks)", $p['room']],
         ['Registration fee (one-time)', $p['fee']],
     ];
     $due = date('Y-m-d', strtotime($s['start_date'] . ' -14 days'));

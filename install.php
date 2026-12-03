@@ -14,8 +14,7 @@ function schema(string $driver): array {
         "CREATE TABLE agencies (id $id, name VARCHAR(160) NOT NULL, country VARCHAR(80) NOT NULL DEFAULT '', email VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(60) NOT NULL DEFAULT '', status VARCHAR(16) NOT NULL DEFAULT 'pending', source VARCHAR(16) NOT NULL DEFAULT 'portal', created_at DATETIME NOT NULL)$t",
         "CREATE TABLE users (id $id, name VARCHAR(120) NOT NULL, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE courses (id $id, name VARCHAR(120) NOT NULL, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
-        "CREATE TABLE room_types (id $id, name VARCHAR(60) NOT NULL, cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
-        "CREATE TABLE inventory (campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL REFERENCES room_types(id), rooms INT NOT NULL DEFAULT 0, PRIMARY KEY (campus, room_type_id))$t",
+        "CREATE TABLE room_types (id $id, campus VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, building VARCHAR(80) NOT NULL DEFAULT '', cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, rooms INT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
         "CREATE TABLE quotes (id $id, no VARCHAR(20) NOT NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), user_id $ref NULL, campus VARCHAR(16) NOT NULL, course_id $ref NOT NULL, room_type_id $ref NOT NULL, start_date DATE NOT NULL, weeks INT NOT NULL, students INT NOT NULL DEFAULT 1, total DECIMAL(10,2) NOT NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE students (id $id, no VARCHAR(20) NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), source VARCHAR(16) NOT NULL DEFAULT 'portal', created_by $ref NULL, name VARCHAR(160) NOT NULL, gender VARCHAR(1) NOT NULL DEFAULT '', dob DATE NULL, nationality VARCHAR(60) NOT NULL DEFAULT '', passport VARCHAR(40) NOT NULL DEFAULT '', campus VARCHAR(16) NOT NULL DEFAULT '', course_id $ref NULL, room_type_id $ref NULL, meal VARCHAR(40) NOT NULL DEFAULT '', start_date DATE NULL, weeks INT NOT NULL DEFAULT 0, end_date DATE NULL, emer_name VARCHAR(160) NOT NULL DEFAULT '', emer_contact VARCHAR(160) NOT NULL DEFAULT '', notes TEXT, status VARCHAR(16) NOT NULL DEFAULT 'pending', reason VARCHAR(500) NOT NULL DEFAULT '', decided_by $ref NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE documents (id $id, student_id $ref NOT NULL REFERENCES students(id), kind VARCHAR(40) NOT NULL, orig_name VARCHAR(200) NOT NULL, stored VARCHAR(80) NOT NULL, size INT NOT NULL, mime VARCHAR(60) NOT NULL, uploaded_by $ref NULL, created_at DATETIME NOT NULL)$t",
@@ -50,9 +49,13 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)"]);
             foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);
-            foreach ([['Single', 1, 250], ['Double', 2, 180], ['Triple', 3, 160], ['Quad', 4, 150]] as $i => $r)
-                $ins('INSERT INTO room_types (name, cap, price_week, sort) VALUES (?, ?, ?, ?)', [$r[0], $r[1], $r[2], $i]);
-            foreach (CAMPUSES as $camp) foreach ([1, 2, 3, 4] as $rid) $ins('INSERT INTO inventory (campus, room_type_id, rooms) VALUES (?, ?, ?)', [$camp, $rid, 0]);
+            /* room types as on beciedu.com – prices and number of rooms are set in Admin setup */
+            $rt = [['EOP', 'EOP Dormitories', 'Regular Single', 1], ['EOP', 'EOP Dormitories', 'Twin', 2], ['EOP', 'EOP Dormitories', 'Triple', 3], ['EOP', 'EOP Dormitories', 'Quad', 4],
+                   ['EOP', 'EOP Mansion', 'Master Single', 1], ['EOP', 'EOP Mansion', 'Regular Single', 1], ['EOP', 'EOP Mansion', 'Twin', 2], ['EOP', 'EOP Mansion', 'Triple', 3], ['EOP', 'EOP Mansion', 'Quad', 4],
+                   ['City', 'Studio rooms', 'Studio Single', 1], ['City', 'Studio rooms', 'Studio Twin', 2], ['City', 'Studio rooms', 'Studio Quad', 4],
+                   ['City', 'Semi rooms', 'Semi Single', 1], ['City', 'Semi rooms', 'Semi-Master Single', 1],
+                   ['Sparta', '', 'Quad Room', 4]];
+            foreach ($rt as $i => $r) $ins('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, sort) VALUES (?, ?, ?, ?, 0, 0, ?)', [$r[0], $r[1], $r[2], $r[3], $i]);
             $ins('INSERT INTO users (name, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, 0, ?)',
                 [$f('name') ?: 'Super user', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
             $pdo->commit();
