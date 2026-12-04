@@ -30,7 +30,7 @@ const fds = s => s ? pd(s).toLocaleDateString('en-US', { month: 'short', day: 'n
 const usd = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const nextMonday = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return iso(d); };
-const STATUS = { pending: 'Pending approval', confirmed: 'Confirmed', rejected: 'Rejected', enrolled: 'EduCare', unpaid: 'Unpaid', paid: 'Paid', overdue: 'Overdue', approved: 'Approved', off: 'Turned off' };
+const STATUS = { pending: 'Pending approval', confirmed: 'Confirmed', rejected: 'Rejected', enrolled: 'EduCare · active', finished: 'Finished', unpaid: 'Unpaid', paid: 'Paid', overdue: 'Overdue', approved: 'Approved', off: 'Turned off' };
 const pill = s => `<span class="st ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
 const camp = c => c ? `<span class="cp ${esc(c)}">${esc(c)}</span>` : '—';
 const bedPill = n => n <= 0 ? '<span class="st full">Full</span>' : n <= 2 ? `<span class="st lim">Limited · ${n}</span>` : `<span class="st ok">${n} beds free</span>`;
@@ -60,17 +60,24 @@ const P = { home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/>
   plane: '<path d="M2.8 11.2 17 4.5l-3.4 11.3-3.6-3.3-2.3 2.6.3-3.9z"/>', card: '<rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/><path d="M2.8 8.2h14.4M5.8 12.3h3"/>',
   bell: '<path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/>',
   key: '<circle cx="7" cy="12.5" r="3.5"/><path d="m9.6 10 6.4-6.4M13.6 6l2 2"/>', search: '<circle cx="8.8" cy="8.8" r="5.4"/><path d="m13 13 4 4"/>',
-  fold: '<path d="M12 5 7 10l5 5"/>', plus: '<path d="M10 4v12M4 10h12"/>', up: '<path d="M10 15V5M5.5 9.5 10 5l4.5 4.5"/><path d="M4 16.5h12"/>' };
+  fold: '<path d="M12 5 7 10l5 5"/>',
+  schedule: '<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2.5v3M13 2.5v3M6.5 11.5h2M11.5 11.5h2M6.5 14h2"/>',
+  attendance: '<rect x="3.5" y="3" width="13" height="14" rx="2"/><path d="m6.5 8 1.3 1.3L10.5 6.6M6.5 13l1.3 1.3 2.7-2.7M12.5 8.2h1.5M12.5 13.2h1.5"/>',
+  level: '<path d="M4 16.5V11M8 16.5V8M12 16.5V5.5M16 16.5V3.5"/>',
+  reports: '<path d="M5 2.8h7l3 3v11.4H5z"/><path d="M12 2.8v3h3M7.5 10h5M7.5 13h5"/>',
+  exams: '<path d="m13.8 3.6 2.6 2.6-8.3 8.3-3.3.7.7-3.3z"/><path d="M3.5 17h13"/>',
+  certs: '<circle cx="10" cy="8" r="4.5"/><path d="m7.3 11.6-1.3 5.4 4-2 4 2-1.3-5.4"/>', plus: '<path d="M10 4v12M4 10h12"/>', up: '<path d="M10 15V5M5.5 9.5 10 5l4.5 4.5"/><path d="M4 16.5h12"/>' };
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
-const BAN = { home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
+const NAMES = { schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 const MENU = {
   agent: ['home', 'quote', 'rooms', 'register', 'students', 'invoices'],
   sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote'],
-  super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users'] };
-const TABS = { agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
+  super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users'],
+  student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
+const TABS = { student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
 
 /* ---------- start ---------- */
@@ -81,9 +88,11 @@ async function start() {
   $('#accAv').textContent = $('#accAv2').textContent = ini;
   $('#meChip').textContent = ME.name.split(' ')[0];
   $('#accName').textContent = ME.name;
-  $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ME.roleName;
+  $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ROLE === 'student' ? 'Student · BECI' : ME.roleName;
   $('#meChip').textContent = ROLE === 'agent' ? (ME.agency || ME.name) : ME.name;
   if (B.support) $('#supLink').href = 'mailto:' + B.support;
+  if (ROLE === 'student' && B.educare) $('#accM [data-go=pw]').hidden = true;
+  if (ROLE === 'student') { $('.sbrand b').textContent = 'Student Portal'; $('.sbrand small').textContent = 'BECI International Academy'; $('.ttl').lastChild.textContent = 'Student Portal'; $('#meChip').textContent = nice(ME.name); }
   buildNav();
   addEventListener('hashchange', route);
   route();
@@ -93,7 +102,7 @@ async function start() {
 function buildNav() {
   const items = MENU[ROLE];
   $('#nav').innerHTML = items.map(k => `<a href="#${k}" data-n="${k}">${ic(k)}<span>${esc(NAMES[k])}</span><em class="cnt" data-c="${k}" hidden></em></a>`).join('');
-  const short = { home: 'Home', students: 'Students', rooms: 'Rooms', register: 'Register' };
+  const short = { home: 'Home', students: 'Students', rooms: 'Rooms', register: 'Register', schedule: 'Schedule', level: 'Level' };
   $('#tabbar').innerHTML = TABS[ROLE].map(k => `<button type="button" data-go="${k}">${ic(k, '')}<span>${esc(short[k] || NAMES[k])}</span><em class="tbn" data-c="${k}"></em></button>`).join('');
   document.body.classList.add('hastab');
   const menu = on => { document.body.classList.toggle('menu', on); $('#sdim').hidden = !on; $('#hamb').setAttribute('aria-expanded', String(on)); };
@@ -103,6 +112,7 @@ function buildNav() {
   addEventListener('hashchange', () => menu(false));
 }
 async function refreshCounts() {
+  if (ROLE === 'student') { $('#bellDot').hidden = true; $('#bellL').innerHTML = '<p class="empty">No alerts.</p>'; return; }
   try {
     const d = await api('home');
     counts = ROLE === 'agent' ? { students: 0, invoices: d.overdue } : { approvals: d.stats.pending + d.stats.agenciesPending, invoices: d.overdue };
@@ -122,7 +132,7 @@ function route() {
   document.title = NAMES[k] + ' · beciportal';
   view.innerHTML = '<div class="sk"></div><div class="sk" style="height:260px"></div>';
   scrollTo(0, 0);
-  (SCREENS[k] || SCREENS.home)().catch(e => { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
+  ((ROLE === 'student' ? SCREENS['s_' + k] : SCREENS[k]) || SCREENS.home)().catch(e => { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
 }
 const go = k => { if (location.hash === '#' + k) route(); else location.hash = k; };
 const head = (t, p, right = '') => `<section class="ban"><span class="bimg" style="background-image:url('assets/ban-${BAN[cur] || 'city'}.webp')"></span><span class="bi">${ic(cur, '')}</span><div><h1>${esc(t)}</h1>${p ? `<p>${esc(p)}</p>` : ''}</div><span class="scr" aria-hidden="true">Study in Baguio</span></section>${right ? `<div class="pact">${right}</div>` : ''}`;
@@ -352,11 +362,11 @@ SCREENS.register = async () => {
 const SF = { q: '', status: '', campus: '', agency: '', soon: false };
 SCREENS.students = async () => {
   const hq = location.hash.split('?')[1];
-  if (hq) { SF.status = ['pending', 'confirmed', 'rejected', 'enrolled'].includes(hq) ? hq : ''; SF.soon = hq === 'soon'; if (hq === 'soon') SF.status = 'confirmed'; }
+  if (hq) { SF.status = ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'].includes(hq) ? hq : ''; SF.soon = hq === 'soon'; if (hq === 'soon') SF.status = 'confirmed'; }
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', ROLE === 'agent' ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="sq" placeholder="Search name or reg. no." value="${esc(SF.q)}"></label>
-    <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
+    <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare active'], ['finished', 'Finished']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
     <select id="scamp" aria-label="Campus">${opts([['', 'All campuses'], ...B.campuses.map(c => [c, c])], SF.campus)}</select>
     ${ROLE !== 'agent' ? `<select id="sag" aria-label="Agency">${opts([['', 'All agencies'], ...AGS.map(a => [a.id, a.name])], SF.agency)}</select>` : ''}</div>
   ${SF.soon ? '<p class="note" style="margin:-6px 0 12px">Showing confirmed students arriving in the next 30 days. <button class="lnk" id="clrSoon">Show all</button></p>' : ''}
@@ -525,8 +535,18 @@ SCREENS.setup = async () => {
     <section class="card"><div class="ch"><h2>Room types · per campus</h2><button class="b" type="button" id="addR">${ic('plus', '')}Add room type</button></div>
       <div class="tw"><table class="t" id="tr"><thead><tr><th>Campus</th><th>Building</th><th>Room type</th><th>Beds per room</th><th>$ / week</th><th>Number of rooms</th><th>On</th></tr></thead><tbody>${d.rooms.map(rrow).join('')}</tbody></table></div>
       <p class="note">Open beds = rooms × beds per room − students already booked for those dates.</p></section>
+    <section class="card"><div class="ch"><h2>EduCare link</h2>${d.educare.on ? '<span class="st ok">Connected</span>' : '<span class="st off">Not connected</span>'}</div>
+      <p class="note" style="margin-bottom:12px">EduCare's read-only API (see EDUCARE-API.md). Students then see their schedule, attendance, level, reports, exams and certificates, and agencies see their active students.</p>
+      <div class="fg"><label class="f">EduCare API address<input type="text" id="eduUrl" value="${esc(d.educare.url)}" placeholder="https://becieducare.com/api/beciportal"></label>
+      <label class="f">Secret key<input type="password" id="eduKey" placeholder="${d.educare.hasKey ? '•••••••• (saved – leave empty to keep)' : 'Paste the key from EduCare'}" autocomplete="off"></label></div>
+      <div class="acts" style="margin-top:12px"><button class="b" type="button" id="eduSave">Save link</button><button class="b" type="button" id="eduTest">Test</button><button class="b p" type="button" id="eduSync">Sync agencies &amp; active students now</button>
+      <span class="note">${d.educare.synced ? 'Last sync: ' + esc(d.educare.synced) : 'Not synced yet'}</span></div></section>
     <section class="card"><h2>Fees &amp; payment details</h2><div class="fg"><label class="f">Registration fee (USD, once per student)<input type="number" id="fee" min="0" value="${d.fee}"></label>
       <label class="f">Bank details printed on every invoice<textarea id="bank" rows="5">${esc(d.bank)}</textarea></label></div></section></div>`);
+  const eduBtn = (id, fn) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { toast((await fn()).msg); } catch (e) { toast(e.message); } b.disabled = false; };
+  eduBtn('#eduSave', async () => { const r = await api('educare_save', { url: $('#eduUrl').value, key: $('#eduKey').value }); setTimeout(() => SCREENS.setup(), 400); return r; });
+  eduBtn('#eduTest', () => api('educare_test'));
+  eduBtn('#eduSync', async () => { const r = await api('educare_sync'); setTimeout(() => SCREENS.setup(), 400); return r; });
   $('#addC').onclick = () => $('#tc tbody').insertAdjacentHTML('beforeend', crow({ active: 1 }));
   $('#addR').onclick = () => $('#tr tbody').insertAdjacentHTML('beforeend', rrow({ active: 1, cap: 2, rooms: 0 }));
   $('#suSave').onclick = async () => {
@@ -540,23 +560,26 @@ SCREENS.setup = async () => {
 /* ---------- Users & roles (Super user) ---------- */
 SCREENS.users = async () => {
   const d = await api('users');
-  const role = r => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : 'pending'}">${esc({ super: 'Super user', sales: 'Sales manager', agent: 'Agent' }[r])}</span>`;
-  paint(head('Users & Roles', 'Three kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
-  <div class="g3" style="margin-bottom:18px">
+  const role = r => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : 'pending'}">${esc({ super: 'Super user', sales: 'Sales manager', agent: 'Agent', student: 'Student' }[r])}</span>`;
+  paint(head('Users & Roles', 'Four kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
+  <div class="g4" style="margin-bottom:18px">
     <div class="card"><h2>${role('super')}</h2><p class="note">Everything: admin setup (prices, rooms), users &amp; roles, approvals, all students and invoices.</p></div>
     <div class="card"><h2>${role('sales')}</h2><p class="note">Approves agencies and registrations, sees all students, follows invoices and payments, imports from EduCare.</p></div>
-    <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div></div>
-  <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
-    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || '—')}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
+    <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div>
+    <div class="card"><h2>${role('student')}</h2><p class="note">Signs in with their EduCare account. Sees only their own schedule, attendance, level, reports, exams and certificates.</p></div></div>
+  <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / EduCare ID</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
+    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td class="mr">${u.active == 1 ? (u.must_change == 1 ? '<span class="st pending">Temp password</span>' : '<span class="st ok">On</span>') : '<span class="st off">Off</span>'}</td>
       <td class="nw m2">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
   const tempSheet = (who, t) => sheet('Temporary password', `<p style="margin:0">Give this password to <b>${esc(who)}</b>. It is shown only once. They choose their own password when they sign in.</p><div class="tmp">${esc(t)}</div>`, '<button class="b p" type="button" data-close>Done</button>');
   $('#addU').onclick = () => {
     const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Email (sign-in)<input type="email" name="email" required></label>
-      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super user (BECI)']], 'agent')}</select></label>
-      <label class="f" id="agW">Agency<select name="agency">${opts([['', 'Choose…'], ...d.agencies.map(a => [a.id, a.name])], '')}</select></label></form><p class="note" id="ufm"></p>`,
+      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super user (BECI)'], ['student', 'Student']], 'agent')}</select></label>
+      <label class="f" id="agW">Agency<select name="agency">${opts([['', 'Choose…'], ...d.agencies.map(a => [a.id, a.name])], '')}</select></label>
+      <label class="f" id="eidW" hidden>EduCare student ID<input type="text" name="educare_id" placeholder="e.g. SB12-19166-26"></label></form>
+      <p class="note">Students usually don't need this: once EduCare is linked they sign in with their EduCare account.</p><p class="note" id="ufm"></p>`,
       '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="ufGo">Add account</button>');
-    const f = $('#uf', el); f.role.onchange = () => { $('#agW', el).hidden = f.role.value !== 'agent'; };
+    const f = $('#uf', el); f.role.onchange = () => { $('#agW', el).hidden = f.role.value !== 'agent'; $('#eidW', el).hidden = f.role.value !== 'student'; };
     $('#ufGo', el).onclick = async () => { try { const r = await api('user_add', Object.fromEntries(new FormData(f))); tempSheet(f.name.value, r.temp); SCREENS.users(); } catch (e) { $('#ufm', el).textContent = e.message; } };
   };
   view.querySelector('.vin').addEventListener('click', async e => {
@@ -566,6 +589,71 @@ SCREENS.users = async () => {
     if (t) { try { const x = await api('user_toggle', { id: u.id }); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message); } }
   });
 };
+
+/* =================== STUDENT (data comes live from EduCare) =================== */
+let MY = null;
+async function my(fresh) { if (!MY || fresh) MY = await api('my', fresh ? { fresh: 1 } : {}); return MY; }
+const nice = n => String(n || '').toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase());
+const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? String(u) : '';
+function notLinked(d) {
+  const t = !d.connected ? ['Not connected yet', 'BECI is connecting beciportal to EduCare. Your schedule, attendance, level, reports, exams and certificates will appear here.']
+    : d.missing ? ['Your EduCare account is not linked', 'Please ask BECI to link your account to your EduCare student ID.']
+    : ['EduCare is not answering', 'Please try again in a few minutes.'];
+  return `<section class="card"><div class="nrow"><i>${ic('clock', '')}</i><div><b>${esc(t[0])}</b><small>${esc(t[1])}</small><button class="b" type="button" data-refresh>Try again</button></div></div></section>`;
+}
+async function sPage(title, sub, body) {
+  const d = await my();
+  if (!d.data) { paint(head(title, sub) + notLinked(d)); return null; }
+  paint(head(title, sub) + (d.data.stale ? '<p class="note" style="margin:-8px 0 14px">EduCare is not answering right now – showing the last saved copy.</p>' : '') + body(d.data));
+  return d.data;
+}
+const att = (a = {}) => [['Present', a.present, '#00873F'], ['Absent', a.absent, '#e5484d'], ['Late', a.late, '#f0a030'], ['Excused', a.excused, '#1f6fd6']];
+const attTiles = a => `<div class="kpis">${att(a).map(([t, n, c]) => `<div class="kpi" style="--c:${c};cursor:default"><b>${n ?? 0}</b><span>${t}</span></div>`).join('')}</div>`;
+const pct = a => { const t = (a.present || 0) + (a.absent || 0) + (a.late || 0) + (a.excused || 0); return t ? Math.round(((a.present || 0) + (a.late || 0)) / t * 100) : null; };
+const SCALE = [['PF', 'Pre-Foundational', 0], ['F', 'Foundational', 80], ['A1', 'Beginner', 100], ['A1+', 'High Beginner', 110], ['A2', 'Elementary', 120], ['B1', 'Low-Intermediate', 140], ['B1+', 'Intermediate', 150], ['B2', 'High Intermediate', 160], ['C1', 'Advanced', 180], ['C2', 'Expert', 200]];
+function levelCard(l = {}) {
+  const i = Math.max(0, SCALE.findIndex(x => x[0] === (l.cefr || l.code)));
+  return `<div class="lvl"><div class="lvb"><b>${esc(l.cefr || l.code || '—')}</b><span>${esc(l.name || '')}</span></div>
+    <div style="flex:1;min-width:0"><div class="lvs">${SCALE.map(([c], j) => `<i class="${j <= i ? 'on' : ''}${j === i ? ' me' : ''}" title="${c}"><em>${c}</em></i>`).join('')}</div>
+    <div class="ln" style="margin-top:12px"><span>Average score</span><b>${esc(l.score ?? '—')}</b></div>${l.course_level ? `<div class="ln"><span>Course level</span><b>${esc(l.course_level)}</b></div>` : ''}</div></div>
+    ${l.descriptor ? `<p style="margin:14px 0 0">${esc(l.descriptor)}</p>` : ''}`;
+}
+const listTable = (rows, cols, empty) => rows?.length ? `<div class="tw"><table class="t stack"><thead><tr>${cols.map(c => `<th${c[2] ? ' class="r"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td${c[2] ? ' class="r"' : ''}>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="empty">${empty}</p>`;
+const openLink = u => safeUrl(u) ? `<a class="b" href="${esc(safeUrl(u))}" target="_blank" rel="noopener">Open</a>` : '';
+
+SCREENS.s_home = async () => {
+  const d = await my();
+  const first = nice(ME.name.split(' ')[0]);
+  if (!d.data) { paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Hello, ${esc(first)}! 👋</h1><p>Welcome to BECI.</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>` + notLinked(d)); return; }
+  const x = d.data, c = x.student?.course || {}, w = x.attendance?.week || {}, p = pct(x.attendance?.overall || w);
+  const s0 = c.start ? pd(c.start) : null, s1 = c.end ? pd(c.end) : null, now = pd(B.today);
+  const prog = s0 && s1 ? Math.min(100, Math.max(0, Math.round((now - s0) / (s1 - s0) * 100))) : 0;
+  const wk = s0 ? Math.min(c.weeks || 99, Math.max(1, Math.ceil((now - s0 + 864e5) / 6048e5))) : null;
+  paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Hello, ${esc(first)}! 👋</h1><p>${esc((x.student?.campus || '') + (x.student?.campus ? ' · ' : '') + (c.name || ''))}</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>
+    ${x.stale ? '<p class="note" style="margin:-8px 0 14px">EduCare is not answering right now – showing the last saved copy.</p>' : ''}
+    <h2 class="sect">My Course</h2>
+    <section class="card" style="margin-bottom:16px"><div class="acts" style="justify-content:space-between"><div><b style="font-size:20px">${esc(c.name || '—')}</b><p class="note">${fd(c.start)} – ${fd(c.end)} · ${esc(c.weeks || '')} weeks${wk ? ` · now in week ${wk}` : ''}</p></div><span class="st ${String(c.status || 'active').toLowerCase() === 'active' ? 'ok' : 'off'}">${esc(c.status || 'Active')}</span></div>
+      <div class="bar2"><i style="width:${prog}%"></i></div></section>
+    <div class="qa">${[['schedule', 'My Schedule', 'Classes & teachers', '#1f6fd6'], ['attendance', 'Attendance', p != null ? p + '% present' : 'This week', '#00873F'], ['level', 'My Level', x.level?.cefr || '', '#7b4fd6'], ['reports', 'Reports', (x.reports || []).length + ' files', '#e8762c'], ['exams', 'Exams', (x.exams || []).length + ' exams', '#c2410c'], ['certs', 'Certificates', (x.certificates || []).length + ' ready', '#0e7490']]
+      .map(([v, t, sub, col]) => `<a href="#${v}" style="--c:${col}">${ic(v, '')}<b>${esc(t)}</b><small>${esc(sub)}<span aria-hidden="true">›</span></small></a>`).join('')}</div>
+    <div class="dg2">
+      <section class="card"><div class="ch"><h2>My Classes</h2><a href="#schedule">Full schedule ›</a></div>${schedTable((x.schedule || []).slice(0, 6))}</section>
+      <div class="stack-y"><section class="card"><div class="ch"><h2>My Level</h2><a href="#level">More ›</a></div>${levelCard(x.level)}</section>
+        <section class="card"><div class="ch"><h2>This Week</h2><a href="#attendance">More ›</a></div><div class="dl">${att(w).map(([t, n, col]) => `<div style="--c:${col}"><i></i>${t}<b>${n ?? 0}</b></div>`).join('')}</div></section></div>
+    </div>`);
+};
+const schedTable = rows => listTable(rows, [['Time', r => `<b class="nw">${esc(r.time)}</b>`], ['Class', r => `${esc(r.subject || r.type || '')}${r.type && r.subject ? `<small>${esc(r.type)}</small>` : ''}`], ['Teacher', r => esc(r.teacher || '—')], ['Room', r => esc(r.room || '—')], ['Book', r => esc(r.book || '—')]], 'No classes in your schedule yet.');
+SCREENS.s_schedule = async () => { await sPage('My Schedule', 'Your classes, teachers, rooms and books.', x => `<section class="card"><div class="ch"><h2>${esc(x.student?.course?.name || 'Classes')}</h2><button class="b" type="button" onclick="print()">Print</button></div>${schedTable(x.schedule)}</section>`); };
+SCREENS.s_attendance = async () => { await sPage('Attendance', 'Your attendance this week and since you started.', x => { const a = x.attendance || {}, w = a.week || {}, o = a.overall || {}, p = pct(o);
+  return `<h2 class="sect">This week${w.start ? ` · ${fds(w.start)} – ${fds(w.end)}` : ''}</h2>${attTiles(w)}
+  <div class="dg2"><section class="card"><h2>Records</h2>${listTable(a.records, [['Date', r => `<span class="nw">${fd(r.date)}</span>`], ['Class', r => esc(r.class || r.time || '')], ['Status', r => `<span class="st ${({ present: 'ok', absent: 'rejected', late: 'pending', excused: 'enrolled' })[String(r.status).toLowerCase()] || 'off'}">${esc(r.status)}</span>`]], 'No records yet.')}</section>
+  <section class="card"><h2>Since I started</h2><div class="donut"><div class="ring" style="background:conic-gradient(var(--g) 0 ${(p || 0) * 3.6}deg, var(--chip) 0)"><div><span><small>Present</small><b>${p ?? '—'}${p != null ? '%' : ''}</b></span></div></div><div class="dl">${att(o).map(([t, n, c]) => `<div style="--c:${c}"><i></i>${t}<b>${n ?? 0}</b></div>`).join('')}</div></div></section></div>`; }); };
+SCREENS.s_level = async () => { await sPage('My Level', 'Your English level on the Cambridge scale.', x => `<section class="card" style="margin-bottom:16px">${levelCard(x.level)}</section>
+  <section class="card"><h2>Cambridge scale</h2>${listTable(SCALE.slice().reverse(), [['Level', r => `<b>${r[0]}</b>`], ['Name', r => esc(r[1])], ['Score', r => r[2] + '+']], '')}</section>`); };
+SCREENS.s_reports = async () => { await sPage('Reports', 'Reports and speaking prescriptions from your teachers. Files are kept for 3 months.', x => `<section class="card">${listTable(x.reports, [['Title', r => `<b>${esc(r.title)}</b>`], ['Date', r => `<span class="nw">${fd(r.date)}</span>`], ['Category', r => esc(r.category || '')], ['', r => openLink(r.url)]], 'No reports yet.')}</section>`); };
+SCREENS.s_exams = async () => { await sPage('Exams', 'Your exam results.', x => `<section class="card">${listTable(x.exams, [['Date', r => `<span class="nw">${fd(r.date)}</span>`], ['Exam', r => `<b>${esc(r.title)}</b>`], ['Course', r => esc(r.course || '')], ['Score', r => `<b>${esc(r.score ?? '—')}</b>`, 1], ['', r => openLink(r.url)]], 'No exams yet.')}</section>`); };
+SCREENS.s_certs = async () => { await sPage('Certificates', 'Certificates for the courses you finished.', x => (x.certificates || []).length ? `<div class="g3">${x.certificates.map(c => `<section class="card cert"><i>${ic('certs', '')}</i><b>${esc(c.title)}</b><p class="note">${esc(c.course || '')} · ${fd(c.date)}</p>${openLink(c.url)}</section>`).join('')}</div>` : '<section class="card"><p class="empty">Your certificate appears here when you finish your course.</p></section>'); };
+view.addEventListener('click', async e => { if (e.target.closest('[data-refresh]')) { MY = null; route(); } });
 
 /* ---------- password + help sheets ---------- */
 function pwSheet(forced) {
@@ -578,9 +666,10 @@ function helpSheet() {
   const can = {
     agent: ['Get a quotation with the price worked out for you', 'Check open beds at EOP, City and Sparta', 'Register students and upload their passport and forms', 'See only your own agency\'s students (including EduCare ones)', 'Open and print invoices once BECI approves'],
     sales: ['Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
+    student: ['See your class schedule, teachers, rooms and books', 'See your attendance this week and since you started', 'See your English level', 'Open your reports, exams and certificates'],
     super: ['Everything a Sales manager can do', 'Set course prices, room prices, registration fee and bank details', 'Set how many rooms each campus has', 'Add accounts, give new passwords, turn accounts off'] }[ROLE];
-  const cant = { agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change prices and rooms', 'Add or remove accounts'], super: [] }[ROLE];
-  sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ME.roleName)}</b>.</p></div>
+  const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change prices and rooms', 'Add or remove accounts'], super: [] }[ROLE];
+  sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ROLE === 'student' ? 'Student' : ME.roleName)}</b>.</p></div>
     <ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${cant.length ? `<b style="font-size:14px">Not with this account</b><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p class="note">Need help? Email ${esc(B.support || '')}</p>`, '<button class="b p" type="button" data-close>Got it</button>');
 }

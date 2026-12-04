@@ -8,7 +8,8 @@ header('Cache-Control: no-store');
 
 function out(array $d): void { header('Content-Type: application/json; charset=utf-8'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE); exit; }
 function fail(string $m, int $code = 400): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'err' => $m], JSON_UNESCAPED_UNICODE); exit; }
-function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if ($roles && !in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
+/* need() with no roles = BECI staff and agents only. Students only reach the actions that name 'student'. */
+function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'sales', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
 function str($k, int $max = 160): string { global $IN; return mb_substr(trim((string)($IN[$k] ?? '')), 0, $max); }
 function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
@@ -42,6 +43,7 @@ function boot_data(array $m): array {
         'fee' => (float)setting('reg_fee', '100'),
         'support' => cfg('support'),
         'today' => today(),
+        'educare' => educare_on(),
     ];
 }
 
@@ -50,8 +52,23 @@ switch ($a) {
 /* ---------------- sign in / out ---------------- */
 case 'login':
     if ($w = login_blocked()) fail("Too many wrong tries. Please wait $w minutes.", 429);
-    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?', [strtolower(str('email'))]);
-    if (!$u || !password_verify((string)($IN['password'] ?? ''), $u['hash'])) { login_fail(); fail('Wrong email or password.'); }
+    $login = strtolower(str('email')); $pw = (string)($IN['password'] ?? '');
+    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?', [$login]);
+    /* students: EduCare checks the password (same account as EduCare), then beciportal remembers who they are */
+    if ((!$u || $u['role'] === 'student') && educare_on()) {
+        $r = educare('POST', 'login', ['username' => $login, 'password' => $pw]);
+        if ($r && !empty($r['ok']) && !empty($r['student']['id'])) {
+            $sid = (string)$r['student']['id'];
+            $ex = one("SELECT * FROM users WHERE educare_id = ? AND role = 'student'", [$sid]) ?: ($u ?: null);
+            if ($ex && !(int)$ex['active']) fail('This account is turned off. Please contact BECI.');
+            if ($ex) q('UPDATE users SET name = ?, educare_id = ? WHERE id = ?', [mb_substr((string)($r['student']['name'] ?? $ex['name']), 0, 120), $sid, $ex['id']]);
+            else q('INSERT INTO users (name, email, role, educare_id, hash, created_at) VALUES (?,?,?,?,?,?)', [mb_substr((string)($r['student']['name'] ?? 'Student'), 0, 120), $login, 'student', $sid, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), now()]);
+            login_ok(one("SELECT * FROM users WHERE educare_id = ? AND role = 'student'", [$sid]));
+            out([]);
+        }
+        if (!$u) { login_fail(); fail('Wrong email or password.'); }
+    }
+    if (!$u || !password_verify($pw, $u['hash'])) { login_fail(); fail('Wrong email or password.'); }
     if ($u['role'] === 'agent' && $u['ast'] === 'pending') fail('Your agency is waiting for BECI to approve it. We will email you.');
     if (!(int)$u['active'] || ($u['role'] === 'agent' && $u['ast'] !== 'approved')) fail('This account is turned off. Please contact BECI.');
     login_ok($u);
@@ -75,11 +92,12 @@ case 'signup':
     out(['msg' => 'Thank you! BECI will review your request and email you when your account is ready.']);
 
 case 'me':
-    $m = need();
+    $m = need('super', 'sales', 'agent', 'student');
     out(boot_data($m));
 
 case 'pw_change':
-    $m = need();
+    $m = need('super', 'sales', 'agent', 'student');
+    if ($m['role'] === 'student' && educare_on()) fail('Students change their password in EduCare.');
     if (!password_verify((string)($IN['old'] ?? ''), $m['hash'])) fail('Your current password is not right.');
     $new = (string)($IN['new'] ?? '');
     if (strlen($new) < 8) fail('The new password needs at least 8 characters.');
@@ -196,7 +214,7 @@ case 'students':
     $sql = "SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
     if (($t = str('q')) !== '') { $sql .= ' AND (s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($p, "%$t%", "%$t%", "%$t%"); }
     if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
-    if (in_array($st = str('status'), ['pending', 'confirmed', 'rejected', 'enrolled'], true)) { $sql .= ' AND s.status = ?'; $p[] = $st; }
+    if (in_array($st = str('status'), ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'], true)) { $sql .= ' AND s.status = ?'; $p[] = $st; }
     if (is_staff() && ($ag = int_('agency'))) { $sql .= ' AND s.agency_id = ?'; $p[] = $ag; }
     out(['list' => all($sql . ' ORDER BY s.id DESC LIMIT 500', $p)]);
 
@@ -311,11 +329,46 @@ case 'import_csv':
     logit('import', "EduCare CSV: $seen rows, $newA new agencies, $newS new students");
     out(['msg' => "Imported $seen rows · $newA new agencies · $newS new students"]);
 
+/* ---------------- student: my EduCare page ---------------- */
+case 'my':
+    $m = need('student');
+    if (!educare_on()) out(['connected' => false]);
+    if (!$m['educare_id']) out(['connected' => true, 'missing' => true]);
+    $d = educare_student((string)$m['educare_id'], !empty($IN['fresh']));
+    if (!$d) out(['connected' => true, 'down' => true]);
+    out(['connected' => true, 'data' => $d]);
+
+case 'educare_save':
+    need('super');
+    $url = trim(str('url', 300));
+    if ($url !== '' && !preg_match('~^https://~i', $url)) fail('The EduCare link must start with https://');
+    setting_set('educare_url', $url);
+    if (($k = trim((string)($IN['key'] ?? ''))) !== '') setting_set('educare_key', mb_substr($k, 0, 300));
+    if (!empty($IN['clear'])) { setting_set('educare_url', ''); setting_set('educare_key', ''); }
+    logit('educare', 'link saved');
+    out(['msg' => 'Saved']);
+
+/* agencies + their ACTIVE students from EduCare (replaces the CSV import once the API is ready).
+   New agencies are added; students no longer active in EduCare are marked 'finished'. Also run by cron.php every hour. */
+case 'educare_sync':
+    need('super', 'sales');
+    $r = educare_sync();
+    if (isset($r['err'])) fail($r['err']);
+    out(['msg' => "Synced from EduCare · {$r['agencies']} agencies · {$r['active']} active students ({$r['newA']} new agencies, {$r['newS']} new students, {$r['done']} finished)"]);
+
+case 'educare_test':
+    need('super');
+    if (!educare_on()) fail('Add the EduCare link and key first.');
+    $st = 0; $r = educare('GET', 'ping', null, $st);
+    if (!$r || empty($r['ok'])) fail($st === 401 || $st === 403 ? 'EduCare said the key is wrong.' : 'EduCare did not answer (code ' . $st . '). Check the link.');
+    out(['msg' => 'Connected to EduCare ✓' . (!empty($r['name']) ? ' (' . $r['name'] . ')' : '')]);
+
 /* ---------------- admin setup (Super user) ---------------- */
 case 'setup':
     need('super');
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
-         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', '')]);
+         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''),
+         'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
 case 'setup_save':
     need('super');
@@ -341,7 +394,7 @@ case 'setup_save':
 /* ---------------- users & roles (Super user) ---------------- */
 case 'users':
     need('super');
-    out(['list' => all('SELECT u.id, u.name, u.email, u.role, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 ELSE 2 END, a.name, u.name'),
+    out(['list' => all('SELECT u.id, u.name, u.email, u.role, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'agent\' THEN 2 ELSE 3 END, a.name, u.name'),
          'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name")]);
 
 case 'user_add':
@@ -351,8 +404,10 @@ case 'user_add':
     if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
     $aid = $role === 'agent' ? int_('agency') : null;
     if ($role === 'agent' && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) fail('Choose the agency for this agent.');
+    $eid = $role === 'student' ? str('educare_id', 60) : null;
+    if ($role === 'student' && $eid === '') fail('Write the student ID from EduCare (e.g. SB12-19166-26).');
     $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
-    q('INSERT INTO users (name, email, role, agency_id, hash, must_change, created_at) VALUES (?,?,?,?,?,1,?)', [str('name', 120), $email, $role, $aid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
+    q('INSERT INTO users (name, email, role, agency_id, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,1,?)', [str('name', 120), $email, $role, $aid, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
     logit('user_add', "$email ($role)");
     out(['temp' => $tmp]);
 

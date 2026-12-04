@@ -8,6 +8,7 @@ beciportal is BECI's portal for partner agencies (Phase 1). Plain PHP + MySQL, m
 | **Super user** (BECI) | Everything + **Admin setup** (course prices, room prices, rooms per campus, registration fee, bank details) + **Users & roles** |
 | **Sales manager** (BECI) | Approve new agencies, approve or reject registrations (approving issues the invoice), all students, mark invoices paid, import from EduCare |
 | **Agent** (partner agency) | Quotation, room availability, register students with documents, see **only their own** students and invoices |
+| **Student** | Signs in with their **EduCare account**. Sees only their own schedule, attendance, level, reports, exams and certificates (live from EduCare) |
 
 ## Phase 1 flow
 1. Agency asks for an account on the sign-in page → Sales manager approves it (Approvals or Agencies).
@@ -26,8 +27,11 @@ beciportal is BECI's portal for partner agencies (Phase 1). Plain PHP + MySQL, m
 5. Sign in → **Admin setup** → set the real prices and **how many rooms** each campus has (rooms start at 0, so availability shows Full until you do). Add BECI's bank details.
 6. **Users & roles** → add the Sales manager(s) and the agents. Each gets a temporary password (shown once) and chooses their own at first sign-in.
 
-## EduCare
-Phase 1 imports from a file: **Agencies → Import from EduCare** → a CSV with columns `agency, country, student`.
+## EduCare (API – see EDUCARE-API.md)
+EduCare provides a small read-only API (4 routes). Then: **Admin Setup → EduCare link** → address + key → **Test** → **Sync agencies & active students now**.
+- Students sign in to beciportal with their EduCare username/password and see their EduCare page (schedule, attendance, level, reports, exams, certificates).
+- Agencies and their **active** students sync from EduCare. Optional hourly sync: Hostinger → Cron Jobs → `php /home/USER/public_html/cron.php` every hour.
+- Until the API exists, the CSV import still works: **Agencies → Import from EduCare** → columns `agency, country, student`.
 - New agencies are added (approved). Students appear in their agency's list marked **EduCare**.
 - Importing the same file again is safe: names already there are skipped.
 - Later, if EduCare gets an API, this can become automatic.

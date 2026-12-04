@@ -7,7 +7,7 @@ define('APP', 'beciportal');
 define('ROOT', dirname(__DIR__));
 define('UPLOADS', ROOT . '/uploads');
 const CAMPUSES = ['EOP', 'City', 'Sparta'];
-const ROLES = ['super' => 'Super user', 'sales' => 'Sales manager', 'agent' => 'Agent'];
+const ROLES = ['super' => 'Super user', 'sales' => 'Sales manager', 'agent' => 'Agent', 'student' => 'Student'];
 
 /* ---------- settings (config.php is made once by install.php and is never put in GitHub) ---------- */
 function cfg(?string $k = null) {
@@ -133,6 +133,62 @@ function free_beds(string $campus, int $room, string $start, int $weeks, int $sk
     return $rooms * $cap - $used;
 }
 function valid_date(string $d): bool { $t = DateTime::createFromFormat('Y-m-d', $d); return $t && $t->format('Y-m-d') === $d; }
+
+/* ---------- EduCare link (read-only API that EduCare provides – see EDUCARE-API.md) ---------- */
+function educare_on(): bool { return trim((string)setting('educare_url', '')) !== '' && trim((string)setting('educare_key', '')) !== ''; }
+/* call EduCare: returns the decoded JSON, or null when EduCare can't be reached or says no */
+function educare(string $method, string $path, ?array $body = null, ?int &$status = null): ?array {
+    if (!educare_on() || !function_exists('curl_init')) return null;
+    $url = rtrim((string)setting('educare_url'), '/') . '/' . ltrim($path, '/');
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . setting('educare_key')]]);
+    if ($method === 'POST') { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body ?? [])); }
+    $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    if ($raw === false || $status >= 400) return null;
+    $d = json_decode((string)$raw, true);
+    return is_array($d) ? $d : null;
+}
+/* one student's EduCare page (schedule, attendance, level, reports, exams, certificates), kept 10 minutes */
+function educare_student(string $id, bool $fresh = false): ?array {
+    $dir = UPLOADS . '/cache'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $f = $dir . '/edu-' . hash('sha256', $id) . '.json';
+    if (!$fresh && is_file($f) && time() - filemtime($f) < 600) { $d = json_decode((string)file_get_contents($f), true); if (is_array($d)) return $d; }
+    $d = educare('GET', 'students/' . rawurlencode($id));
+    if ($d) @file_put_contents($f, json_encode($d, JSON_UNESCAPED_UNICODE));
+    elseif (is_file($f)) { $d = json_decode((string)file_get_contents($f), true); if (is_array($d)) $d['stale'] = true; }   // EduCare down: show the last copy
+    return $d;
+}
+
+function educare_sync(): array {
+    if (!educare_on()) return ['err' => 'Connect EduCare first (Admin Setup → EduCare link).'];
+    $d = educare('GET', 'agencies?students=active');
+    if (!$d || !isset($d['agencies']) || !is_array($d['agencies'])) return ['err' => 'EduCare did not send the agency list.'];
+    $newA = 0; $newS = 0; $act = 0; $seen = [];
+    db()->beginTransaction();
+    foreach ($d['agencies'] as $a) {
+        $eid = (string)($a['id'] ?? ''); $name = trim((string)($a['name'] ?? '')); if ($name === '') continue;
+        $ag = ($eid !== '' ? one('SELECT id FROM agencies WHERE educare_id = ?', [$eid]) : null) ?: one('SELECT id FROM agencies WHERE LOWER(name) = LOWER(?)', [$name]);
+        if ($ag) { $aid = (int)$ag['id']; q('UPDATE agencies SET educare_id = ?, country = CASE WHEN country = \'\' THEN ? ELSE country END WHERE id = ?', [$eid ?: null, mb_substr((string)($a['country'] ?? ''), 0, 80), $aid]); }
+        else { q('INSERT INTO agencies (educare_id, name, country, email, status, source, created_at) VALUES (?,?,?,?,?,?,?)', [$eid ?: null, mb_substr($name, 0, 160), mb_substr((string)($a['country'] ?? ''), 0, 80), mb_substr((string)($a['email'] ?? ''), 0, 160), 'approved', 'educare', now()]); $aid = (int)db()->lastInsertId(); $newA++; }
+        foreach ((array)($a['students'] ?? []) as $s) {
+            $sid = (string)($s['id'] ?? ''); $sn = mb_strtoupper(trim((string)($s['name'] ?? ''))); if ($sid === '' || $sn === '') continue;
+            $seen[] = $sid; $act++;
+            $start = valid_date((string)($s['start'] ?? '')) ? $s['start'] : null; $end = valid_date((string)($s['end'] ?? '')) ? $s['end'] : null;
+            $camp = in_array($s['campus'] ?? '', CAMPUSES, true) ? $s['campus'] : '';
+            $weeks = max(0, (int)($s['weeks'] ?? 0));
+            if ($ex = one("SELECT id FROM students WHERE educare_id = ? AND source = 'educare'", [$sid]))
+                q("UPDATE students SET agency_id = ?, name = ?, nationality = ?, campus = ?, start_date = ?, end_date = ?, weeks = ?, status = 'enrolled' WHERE id = ?", [$aid, mb_substr($sn, 0, 160), mb_substr((string)($s['nationality'] ?? ''), 0, 60), $camp, $start, $end, $weeks, $ex['id']]);
+            else { q("INSERT INTO students (agency_id, source, educare_id, name, nationality, campus, start_date, end_date, weeks, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,'enrolled',?)", [$aid, 'educare', $sid, mb_substr($sn, 0, 160), mb_substr((string)($s['nationality'] ?? ''), 0, 60), $camp, $start, $end, $weeks, now()]); $newS++; }
+        }
+    }
+    $done = 0;
+    foreach (all("SELECT id, educare_id FROM students WHERE source = 'educare' AND status = 'enrolled' AND educare_id IS NOT NULL") as $r)
+        if (!in_array((string)$r['educare_id'], $seen, true)) { q("UPDATE students SET status = 'finished' WHERE id = ?", [$r['id']]); $done++; }
+    db()->commit();
+    setting_set('educare_synced', now());
+    return ['agencies' => count($d['agencies']), 'active' => $act, 'newA' => $newA, 'newS' => $newS, 'done' => $done];
+}
 
 /* ---------- invoice: made automatically when a registration is approved ---------- */
 function make_invoice(int $sid): int {
