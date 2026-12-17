@@ -16,11 +16,12 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <meta name="csrf" content="<?= h($_SESSION['csrf']) ?>">
 <title>beciportal</title>
 <link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="favicon.svg">
-<meta name="theme-color" content="#121815">
+<meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light dark">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&family=Dancing+Script:wght@700&display=swap">
 <link rel="stylesheet" href="assets/portal.css?v=<?= $v('portal.css') ?>">
+<script>try{var t=localStorage.getItem('bp_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 </head>
 <body>
 <?php if (!$m): ?>
@@ -100,6 +101,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
     <button type="button" class="ib hamb" id="hamb" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
     <a class="ttl" href="#home">Agency Portal</a><span class="beta" title="Early version for testing">Beta</span>
     <span class="sp"></span>
+    <div class="thm" id="thm" role="group" aria-label="Light or dark mode"></div>
     <div class="bellw"><button type="button" class="ib" id="bellBtn" aria-label="To-do and alerts" aria-expanded="false" aria-controls="bellP"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/></svg><i class="bdot" id="bellDot" hidden></i></button>
       <div class="bellp" id="bellP" hidden><div class="bellh"><b>To-do &amp; alerts</b><a href="#home" class="lnk">Dashboard ›</a></div><div id="bellL"></div></div></div>
     <span class="tsep" aria-hidden="true"></span>

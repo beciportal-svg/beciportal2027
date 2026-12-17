@@ -40,8 +40,22 @@ const roomsOf = c => B.rooms.filter(r => r.campus === c);
 const firstRoom = c => roomsOf(c)[0]?.id || '';
 const WEEKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24];
 const NATS = ['Korea', 'Japan', 'Taiwan', 'China', 'Vietnam', 'Thailand', 'Mongolia', 'Saudi Arabia', 'Türkiye', 'Russia', 'Brazil', 'Other'];
-let tt;
-function toast(t) { const x = $('#toast'); x.textContent = t; x.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => x.classList.remove('on'), 3200); }
+/* pop-up notifications (top right): notify(title, text, kind, link) – kind: ok | err | info | warn */
+const NICON = { ok: '<path d="m6 10.3 2.6 2.6L14.2 7"/>', err: '<path d="M10 6v5M10 14h.01"/>', info: '<path d="M10 9v5M10 6h.01"/>', warn: '<path d="M10 6v5M10 14h.01"/>' };
+function notify(title, text = '', kind = 'ok', link = '') {
+  let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+  const n = document.createElement(link ? 'a' : 'div'); n.className = 'note-pop ' + kind; if (link) n.href = link;
+  n.innerHTML = `<i><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${NICON[kind] || NICON.info}</svg></i><span><b></b>${text ? '<small></small>' : ''}</span><button type="button" class="nx" aria-label="Close">×</button><em class="np"></em>`;
+  n.querySelector('b').textContent = title; if (text) n.querySelector('small').textContent = text;
+  const ms = kind === 'err' ? 6500 : 4200; n.querySelector('.np').style.animationDuration = ms + 'ms';
+  const close = () => { n.classList.add('out'); setTimeout(() => n.remove(), 380); };
+  n.querySelector('.nx').onclick = e => { e.preventDefault(); e.stopPropagation(); close(); };
+  if (link) n.addEventListener('click', () => setTimeout(close, 50));
+  box.prepend(n); while (box.children.length > 4) box.lastChild.remove();
+  let t = setTimeout(close, ms); n.onmouseenter = () => clearTimeout(t); n.onmouseleave = () => { t = setTimeout(close, 1800); };
+}
+/* short messages keep working everywhere: toast(text) = success, toast(text, 'err') = problem */
+function toast(t, kind) { const k = kind || (/^(no |not |please|this |only |choose|write|you cannot|your account|wrong|too many|there |the |couldn|could not|unknown)/i.test(t) ? 'err' : 'ok'); notify(t, '', k); }
 const debounce = (f, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const store = { get: k => { try { return localStorage.getItem('bp_' + k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('bp_' + k, v); } catch (e) {} } };
 
@@ -79,6 +93,10 @@ const MENU = {
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
 const TABS = { student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
+/* the address bar always shows just beciportal.com – the open page lives in history state (back/forward work) and survives a reload */
+let NAVV = (() => { const h = location.hash.slice(1); if (h) return h; try { return sessionStorage.getItem('bp_view') || 'home'; } catch (e) { return 'home'; } })();
+const navTo = (v, replace) => { NAVV = v || 'home'; try { sessionStorage.setItem('bp_view', NAVV); } catch (e) {} try { history[replace ? 'replaceState' : 'pushState']({ v: NAVV }, '', location.pathname + location.search); } catch (e) {} document.dispatchEvent(new Event('bp:nav')); route(); };
+const navQ = () => NAVV.split('?')[1];
 
 /* ---------- start ---------- */
 async function start() {
@@ -95,7 +113,11 @@ async function start() {
   if (ROLE === 'student' && B.educare) $('#accM [data-go=pw]').hidden = true;
   if (ROLE === 'student') { $('.sbrand b').textContent = 'Student Portal'; $('.sbrand small').textContent = 'BECI International Academy'; $('.ttl').lastChild.textContent = 'Student Portal'; $('#meChip').textContent = nice(ME.name); }
   buildNav();
-  addEventListener('hashchange', route);
+  themeInit();
+  try { history.replaceState({ v: NAVV }, '', location.pathname + location.search); } catch (e) {}
+  addEventListener('popstate', e => { NAVV = (e.state && e.state.v) || 'home'; try { sessionStorage.setItem('bp_view', NAVV); } catch (er) {} document.dispatchEvent(new Event('bp:nav')); route(); });
+  /* every in-app link (#page) changes page without showing it in the address bar */
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || a.getAttribute('href').length < 2 || e.ctrlKey || e.metaKey) return; e.preventDefault(); navTo(a.getAttribute('href').slice(1)); }, true);
   route();
   if (ME.mustChange) setTimeout(() => pwSheet(true), 400);
   refreshCounts();
@@ -110,7 +132,7 @@ function buildNav() {
   $('#hamb').addEventListener('click', () => menu(!document.body.classList.contains('menu')));
   $('#sdim').addEventListener('click', () => menu(false));
   $('#nav').addEventListener('click', () => menu(false));
-  addEventListener('hashchange', () => menu(false));
+  document.addEventListener('bp:nav', () => menu(false));
 }
 async function refreshCounts() {
   if (ROLE === 'student') { $('#bellDot').hidden = true; $('#bellL').innerHTML = '<p class="empty">No alerts.</p>'; return; }
@@ -120,11 +142,13 @@ async function refreshCounts() {
     $$('[data-c]').forEach(el => { const n = counts[el.dataset.c] || 0; el.textContent = n ? String(n) : ''; if (el.classList.contains('cnt')) el.hidden = !n; });
     const T = todos(d);
     $('#bellDot').hidden = !T.some(t => t.n > 0);
+    if (!refreshCounts.done) { refreshCounts.done = true; const w = T.filter(t => t.n > 0 && t.go !== 'pw');
+      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].n} · ${w[0].t}` : `${w.length} things need you`, w.length === 1 ? 'Tap to open' : w.map(t => `${t.n} ${t.t.toLowerCase()}`).join(' · '), 'info', '#' + w[0].go), 900); }
     $('#bellL').innerHTML = todoList(T);
   } catch (e) {}
 }
 function route() {
-  let k = (location.hash || '#home').slice(1).split('?')[0];
+  let k = NAVV.split('?')[0];
   if (!MENU[ROLE].includes(k) && !(k === 'register' && (ROLE === 'super' || ROLE === 'sales'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
@@ -135,7 +159,7 @@ function route() {
   scrollTo(0, 0);
   ((ROLE === 'student' ? SCREENS['s_' + k] : SCREENS[k]) || SCREENS.home)().catch(e => { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
 }
-const go = k => { if (location.hash === '#' + k) route(); else location.hash = k; };
+const go = k => navTo(k);
 const head = (t, p, right = '') => `<section class="ban"><span class="bimg" style="background-image:url('assets/ban-${BAN[cur] || 'city'}.webp')"></span><span class="bi">${ic(cur, '')}</span><div><h1>${esc(t)}</h1>${p ? `<p>${esc(p)}</p>` : ''}</div><span class="scr" aria-hidden="true">Study in Baguio</span></section>${right ? `<div class="pact">${right}</div>` : ''}`;
 /* to-do & alerts: used on the dashboard and in the bell */
 function todos(d) {
@@ -164,6 +188,15 @@ function sheet(title, body, foot = '') {
 }
 const closeSheet = () => dlg.open && dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) closeSheet(); });
+
+/* ---------- light / dark mode ---------- */
+const TH_ICON = { auto: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/>', light: '<circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/>', dark: '<path d="M15.8 12.6A6.6 6.6 0 0 1 7.4 4.2a6.6 6.6 0 1 0 8.4 8.4z"/>' };
+function themeSet(t) { const r = document.documentElement; if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); try { localStorage.setItem('bp_theme', t); } catch (e) {}
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0f1113' : '#ffffff';
+  $$('#thm button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); }
+function themeInit() { const box = $('#thm'); if (!box) return; let t = 'auto'; try { t = localStorage.getItem('bp_theme') || 'auto'; } catch (e) {}
+  box.innerHTML = [['auto', 'Automatic (follows your device)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}" title="${l}" aria-label="${l}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TH_ICON[k]}</svg></button>`).join('');
+  box.onclick = e => { const b = e.target.closest('button'); if (b) { themeSet(b.dataset.t); notify(b.title.split(' (')[0] + ' mode', '', 'info'); } }; themeSet(t); }
 
 /* =================== SCREENS =================== */
 const SCREENS = {};
@@ -242,13 +275,15 @@ SCREENS.quote = async () => {
       <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), q.weeks)}</select></label>
       <label class="f">Number of students<input type="number" name="students" min="1" max="30" value="${q.students}"></label></div>
     </fieldset>
-    ${ROLE === 'agent' ? `<div class="acts"><button class="b p" type="submit">Save quotation</button><button class="b" type="button" id="q2r">Register this student ›</button></div>` : '<p class="note">Agents save quotations. You can use this to check prices.</p>'}
+    <div class="acts">${ROLE === 'agent' ? '<button class="b p" type="submit">Save quotation</button>' : ''}<button class="b" type="button" id="qPdf">${ic('quote', '')}Save as PDF</button><button class="b" type="button" id="qMail">✉️ Send by email</button>${ROLE === 'agent' ? '<button class="b" type="button" id="q2r">Register this student ›</button>' : ''}</div>
+    ${ROLE === 'agent' ? '' : '<p class="note">Agents save quotations to their list. You can still make a PDF or email this estimate.</p>'}
   </form>
   <aside class="card sum" id="qsum"><h2>Estimated price</h2><div id="qout"><div class="sk" style="height:180px"></div></div>
     <p class="note">This is an estimate. The final amount can change with the start date, promotions and availability.</p></aside></div>
   <section class="card" style="margin-top:18px"><h2>Saved quotations</h2>${ql.list.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Quote no.</th>${ROLE !== 'agent' ? '<th>Agency</th>' : ''}<th>Campus</th><th>Course · room</th><th>Start</th><th>Students</th><th class="r">Total</th><th></th></tr></thead><tbody>
     ${ql.list.map(x => `<tr><td class="nw mono hide-m">${esc(x.no)}<small>${fds(x.created_at)}</small></td>${ROLE !== 'agent' ? `<td>${esc(x.agency)}</td>` : ''}<td class="hide-m">${camp(x.campus)}</td><td class="m2">${esc(x.course)} · ${esc(x.room)}</td><td class="nw m2">${fds(x.start_date)} · ${x.weeks} wks</td><td class="hide-m">${x.students}</td><td class="r mr"><b>${usd(x.total)}</b></td>
-      <td class="hide-m">${ROLE === 'agent' ? `<button class="b" type="button" data-fromq='${esc(JSON.stringify({ campus: x.campus, course: x.course_id, room: x.room_type_id, start: x.start_date, weeks: x.weeks }))}'>Register</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No saved quotations yet.</p>'}</section>`);
+      <td class="nw m2"><a class="b" href="quote.php?no=${encodeURIComponent(x.no)}" target="_blank" rel="noopener">PDF</a> <button class="b" type="button" data-qmail="${esc(x.no)}">Email</button> ${ROLE === 'agent' ? `<button class="b" type="button" data-fromq='${esc(JSON.stringify({ campus: x.campus, course: x.course_id, room: x.room_type_id, start: x.start_date, weeks: x.weeks }))}'>Register</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No saved quotations yet.</p>'}</section>`);
+  view.querySelector('.vin').addEventListener('click', e => { const m = e.target.closest('[data-qmail]'); if (m) quoteMail({ no: m.dataset.qmail }); });
   const f = $('#qf');
   const read = () => ({ campus: $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v, room: $('[data-pick=room] [aria-pressed=true]', f)?.dataset.v, course: f.course.value, start: f.start.value, weeks: f.weeks.value, students: f.students.value });
   const calc = debounce(async () => {
@@ -266,33 +301,73 @@ SCREENS.quote = async () => {
   f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
     if (b.parentNode.dataset.pick === 'campus') $('[data-pick=room]', f).innerHTML = roomPicks(b.dataset.v, firstRoom(b.dataset.v)); calc(); });
   f.addEventListener('input', calc); f.addEventListener('change', calc); calc();
-  f.addEventListener('submit', async e => { e.preventDefault(); try { const r = await api('quote_save', read()); toast('Quotation ' + r.no + ' saved'); SCREENS.quote(); } catch (er) { toast(er.message); } });
+  f.addEventListener('submit', async e => { e.preventDefault(); try { const r = await api('quote_save', read()); toast('Quotation ' + r.no + ' saved'); SCREENS.quote(); } catch (er) { toast(er.message, 'err'); } });
   $('#q2r')?.addEventListener('click', () => { REG = read(); go('register'); });
+  $('#qPdf').onclick = () => { const v = read(); if (!v.start) return toast('Pick a start date', 'err'); window.open('quote.php?' + new URLSearchParams(v), '_blank', 'noopener'); };
+  $('#qMail').onclick = () => quoteMail(read());
 };
 
-/* ---------- Room availability ---------- */
-let RS = null;
+/* send a quotation by email (saved quote: {no}; estimate: the form values) */
+function quoteMail(v) {
+  const el = sheet('Send quotation by email', `<form id="qmf" class="fg"><label class="f">Send to<input type="email" name="to" required placeholder="student or agency email" value="${esc(ROLE === 'agent' ? (ME.email && !/@users\.beciportal$/.test(ME.email) ? ME.email : '') : '')}"></label>
+    <label class="f"><span>Message <small>(optional)</small></span><textarea name="msg" rows="3" maxlength="1000" placeholder="Hi! Here is your quotation for studying at BECI."></textarea></label></form>
+    <p class="note">The email has the full quotation and a link to save it as PDF.</p><p class="note" id="qmm"></p>`,
+    '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="qmGo">Send email</button>');
+  $('#qmGo', el).onclick = async () => { const f = $('#qmf', el); if (!f.to.checkValidity()) { f.to.focus(); return; } const b = $('#qmGo', el); b.disabled = true; b.textContent = 'Sending…';
+    try { const r = await api('quote_mail', Object.assign({}, v, { to: f.to.value, msg: f.msg.value })); closeSheet(); notify('Quotation sent ✉️', r.msg, 'ok'); }
+    catch (e) { $('#qmm', el).textContent = e.message; b.disabled = false; b.textContent = 'Send email'; } };
+}
+
+/* ---------- Room Check ---------- */
+let RS = null, RC_CAMP = null;
+const countUp = (el, to) => { const t0 = performance.now(), from = 0, dur = 700; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = to; return; }
+  const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
 SCREENS.rooms = async () => {
   const r = RS || { start: nextMonday(), weeks: 8 };
   const staff = ROLE !== 'agent';
-  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates. Pending and confirmed students already hold a bed.', staff ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '') + `
-  <form class="card" id="rf" style="margin-bottom:18px"><div class="fg"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start)}"></label>
-    <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label></div></form>
-  <section class="card"><div class="ch"><h2 id="rh">Availability</h2><span class="note">Updated ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span></div><div id="rout"><div class="sk"></div></div>
-    <div class="legend"><span style="--c:var(--g2)">Open (3+ beds)</span><span style="--c:var(--amber)">Limited (1–2 beds)</span><span style="--c:var(--red)">Full</span>${staff ? '<span style="--c:#7b4fd6">On hold (24 h)</span>' : ''}</div></section>
+  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates.', staff ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '') + `
+  <form class="card rcf" id="rf"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start)}"></label>
+    <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label>
+    <div class="rcq"><span class="note">Quick:</span>${[0, 1, 2, 4].map(k => `<button type="button" class="chipb" data-q="${k}">${k ? '+' + k + ' wk' : 'Next Monday'}</button>`).join('')}</div>
+    <div class="rcd" id="rh"></div></form>
+  <div class="cgrid" id="csum"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+  <section class="card" style="margin-top:18px"><div class="ch"><h2 id="rtitle">Room types</h2><div class="legend" style="margin:0"><span style="--c:#9aa7a0">Booked</span>${staff ? '<span style="--c:#7b4fd6">On hold</span>' : ''}<span style="--c:var(--g)">Free</span></div></div><div id="rout"><div class="sk"></div></div></section>
   ${staff ? '<section class="card" style="margin-top:18px"><div class="ch"><h2>Room Holds</h2><span class="note">Each hold lasts 24 hours</span></div><div id="hout"><div class="sk"></div></div></section>' : ''}`);
   const f = $('#rf');
+  let D = null;
+  const draw = () => {
+    if (!D || !$('#rout')) return;
+    const tot = c => roomsOf(c).reduce((a, x) => { const g = D.grid[c]?.[x.id] || { free: 0, held: 0, beds: 0 }; a.free += Math.max(0, g.free); a.held += g.held || 0; a.beds += g.beds; return a; }, { free: 0, held: 0, beds: 0 });
+    if (!RC_CAMP) RC_CAMP = B.campuses.slice().sort((x, y) => tot(y).free - tot(x).free)[0];
+    $('#csum').innerHTML = B.campuses.map((c, i) => { const t = tot(c), used = Math.max(0, t.beds - t.free - t.held), pc = v => t.beds ? (v / t.beds * 100).toFixed(1) : 0;
+      return `<button type="button" class="csum ${esc(c)}" data-camp="${c}" aria-pressed="${c === RC_CAMP}" style="animation-delay:${i * 70}ms">
+        <span class="cname">${esc(c)} Campus</span><b class="big" data-count="${t.free}">0</b><span class="cfree">beds free</span>
+        <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(t.held)}"></i><i class="f" data-w="${pc(t.free)}"></i></span>
+        <span class="cmeta">${t.beds ? Math.round(used / t.beds * 100) + '% booked' : 'No rooms set yet'}${staff && t.held ? ` · ${t.held} on hold` : ''} · ${t.beds} beds</span></button>`; }).join('');
+    const list = roomsOf(RC_CAMP), groups = {}; list.forEach(x => (groups[x.building || ''] = groups[x.building || ''] || []).push(x));
+    $('#rtitle').textContent = RC_CAMP + ' Campus · room types';
+    let k = 0;
+    $('#rout').innerHTML = Object.entries(groups).map(([gname, rs]) => `${Object.keys(groups).length > 1 || gname ? `<h3 class="rtgh">${esc(gname ? gname.replace(/^EOP /, '') : 'Rooms')}</h3>` : ''}<div class="rkg">${rs.map(x => {
+      const g = D.grid[RC_CAMP]?.[x.id] || { free: 0, held: 0, beds: 0, rooms: 0 }, n = Math.max(0, g.free), used = Math.max(0, g.beds - n - (g.held || 0)), pc = v => g.beds ? (v / g.beds * 100).toFixed(1) : 0;
+      const st = !g.beds ? ['No rooms', 'off'] : n <= 0 ? ['Full', 'full'] : n <= 2 ? ['Limited', 'lim'] : ['Available', 'ok'];
+      return `<div class="rk ${st[1]}" style="animation-delay:${(k++) * 45}ms"><div class="rkh"><b>${esc(x.name)}</b><span class="st ${st[1] === 'off' ? 'off' : st[1] === 'full' ? 'full' : st[1] === 'lim' ? 'lim' : 'ok'}">${st[0]}</span></div>
+        <div class="rkn"><b data-count="${n}">0</b><span>of ${g.beds} beds free</span></div>
+        <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(g.held || 0)}"></i><i class="f" data-w="${pc(n)}"></i></span>
+        <div class="rkm"><span>${ic('users', '')}${x.cap} per room</span><span>${g.rooms} room${g.rooms == 1 ? '' : 's'}</span>${+x.wk ? `<span>${usd(x.wk)}/wk</span>` : ''}${staff && g.held ? `<span class="held">${g.held} on hold</span>` : ''}</div>
+        <div class="rka">${n > 0 ? (staff ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${RC_CAMP}">Hold 24 h</button>` : '') + `<button class="b ${staff ? '' : 'p'}" type="button" data-rreg='${esc(JSON.stringify({ campus: RC_CAMP, room: x.id, start: RS.start, weeks: RS.weeks }))}'>Register</button>` : '<span class="note">No beds for these dates</span>'}</div></div>`; }).join('')}</div>`).join('') || '<p class="empty">No room types at this campus.</p>';
+    requestAnimationFrame(() => requestAnimationFrame(() => { $$('.bar3 i[data-w]', view).forEach(i => i.style.width = i.dataset.w + '%'); $$('[data-count]', view).forEach(el => countUp(el, +el.dataset.count)); }));
+  };
   const load = async () => {
     RS = { start: f.start.value, weeks: f.weeks.value };
-    try {
-      const d = await api('rooms', RS);
-      if (!$('#rout')) return;
-      $('#rh').textContent = `${fd(RS.start)} – ${fd(d.end)}`;
-      $('#rout').innerHTML = `<div class="g3">${B.campuses.map(c => `<div class="rcard"><h3>${camp(c)}</h3>${roomsOf(c).map(x => { const g = d.grid[c]?.[x.id] || { free: 0, rooms: 0, beds: 0 }; const n = g.free, k = n <= 0 ? 'full' : n <= 2 ? 'lim' : 'ok';
-          return `<div class="rrow"><div><b>${esc(rname(x))}</b><small>${x.cap} pax · ${g.rooms} room${g.rooms === 1 ? '' : 's'} · ${g.beds} beds${staff && g.held ? ` · <span class="held">${g.held} on hold</span>` : ''}</small></div><span class="rr">${staff && n > 0 ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${c}">Hold</button>` : ''}<span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}</span></span></div>`; }).join('') || '<p class="note">No room types.</p>'}</div>`).join('')}</div>`;
-    } catch (e) { $('#rout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+    try { D = await api('rooms', RS); if (!$('#rh')) return; $('#rh').innerHTML = `<span class="st ok">${fd(RS.start)} → ${fd(D.end)}</span>`; draw(); }
+    catch (e) { if ($('#rout')) $('#rout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
-  f.addEventListener('change', () => { load(); }); load();
+  f.addEventListener('change', load); load();
+  f.addEventListener('click', e => { const q = e.target.closest('[data-q]'); if (!q) return; const d0 = pd(nextMonday()); d0.setDate(d0.getDate() + 7 * +q.dataset.q); f.start.value = iso(d0); load(); });
+  view.querySelector('.vin').addEventListener('click', e => {
+    const c = e.target.closest('[data-camp]:not([data-hold])'); if (c) { RC_CAMP = c.dataset.camp; draw(); return; }
+    const g = e.target.closest('[data-rreg]'); if (g) { REG = JSON.parse(g.dataset.rreg); go('register'); }
+  });
   if (!staff) return;
   const loadHolds = async () => {
     try {
@@ -302,17 +377,17 @@ SCREENS.rooms = async () => {
           <td class="m2">${esc(h.agency || '')}${h.note ? `<small>${esc(h.note)}</small>` : ''}<small>by ${esc(h.by_name || '')}</small></td>
           <td class="mr">${on ? `<span class="st hold" data-left="${h.left}">${left(h.left)}</span>` : `<span class="st off">${esc({ expired: 'Expired', released: 'Released', used: 'Registered' }[h.status] || h.status)}</span>`}</td>
           <td class="nw m2">${on ? `<button class="b p" type="button" data-hreg='${esc(JSON.stringify({ hold: h.id, campus: h.campus, room: h.room_type_id, start: h.start_date, weeks: h.weeks, agency: h.agency_id }))}'>Register</button> <button class="b" type="button" data-hrel="${h.id}">Release</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
-        : '<p class="empty">No rooms on hold. Use "Hold" next to a room type to keep beds for 24 hours.</p>';
+        : '<p class="empty">No rooms on hold. Use "Hold 24 h" on a room type to keep beds for one day.</p>';
     } catch (e) { if ($('#hout')) $('#hout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
   loadHolds();
   clearInterval(window.__holdT); window.__holdT = setInterval(() => { if (!$('#hout')) return clearInterval(window.__holdT); let reload = false;
-    $$('#hout [data-left]').forEach(el => { const n = Math.max(0, +el.dataset.left - 30); el.dataset.left = n; el.textContent = left(n); if (!n) reload = true; }); if (reload) { load(); loadHolds(); } }, 30000);
+    $$('#hout [data-left]').forEach(el => { const n = Math.max(0, +el.dataset.left - 30); el.dataset.left = n; el.textContent = left(n); if (!n) reload = true; }); if (reload) { load(); loadHolds(); notify('A room hold ended', 'Those beds are free again.', 'info'); } }, 30000);
   const after = () => { load(); loadHolds(); refreshCounts(); };
-  $('#holdNew').onclick = () => holdSheet({ campus: 'City', start: RS.start, weeks: RS.weeks }, after);
+  $('#holdNew').onclick = () => holdSheet({ campus: RC_CAMP || 'City', start: RS.start, weeks: RS.weeks }, after);
   view.querySelector('.vin').addEventListener('click', async e => {
     const h = e.target.closest('[data-hold]'); if (h) return holdSheet({ campus: h.dataset.camp, room: h.dataset.hold, start: RS.start, weeks: RS.weeks }, after);
-    const r = e.target.closest('[data-hrel]'); if (r) { if (!await confirmSheet('Release this hold?', 'The beds become free for everyone right away.', 'Release')) return; try { toast((await api('hold_release', { id: +r.dataset.hrel })).msg); after(); } catch (er) { toast(er.message); } return; }
+    const r = e.target.closest('[data-hrel]'); if (r) { if (!await confirmSheet('Release this hold?', 'The beds become free for everyone right away.', 'Release')) return; try { toast((await api('hold_release', { id: +r.dataset.hrel })).msg); after(); } catch (er) { toast(er.message, 'err'); } return; }
     const g = e.target.closest('[data-hreg]'); if (g) { REG = JSON.parse(g.dataset.hreg); go('register'); }
   });
 };
@@ -334,7 +409,7 @@ async function holdSheet(p, done) {
   const chk = debounce(async () => { try { const r = await api('quote_calc', { campus: f.campus.value, course: B.courses[0]?.id, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 }); $('#hav', el).innerHTML = bedPill(r.free) + `<span>${fd(f.start.value)} – ${fd(r.end)}</span>`; $('#hGo', el).disabled = r.free < (+f.beds.value || 1); } catch (e) { $('#hav', el).textContent = e.message; } });
   rooms(p.room); chk();
   f.campus.onchange = () => { rooms(); chk(); }; f.addEventListener('input', chk); f.addEventListener('change', chk);
-  $('#hGo', el).onclick = async () => { try { toast((await api('hold_add', Object.fromEntries(new FormData(f)))).msg); closeSheet(); done && done(); } catch (e) { toast(e.message); } };
+  $('#hGo', el).onclick = async () => { try { toast((await api('hold_add', Object.fromEntries(new FormData(f)))).msg); closeSheet(); done && done(); } catch (e) { toast(e.message, 'err'); } };
 }
 
 /* ---------- Register student ---------- */
@@ -400,15 +475,15 @@ SCREENS.register = async () => {
     if (miss) { miss.focus(); miss.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'Please fill in every field marked *.'; return; }
     const fdta = new FormData(f); fdta.set('campus', campusV());
     const b = $('#rgo'); b.disabled = true; b.textContent = 'Sending…'; $('#rmsg').textContent = '';
-    try { const r = await api('register', fdta, true); toast(`Registered · ${r.no} · BECI will review it`); refreshCounts(); location.hash = 'students'; setTimeout(() => studentSheet(r.id), 350); }
-    catch (e) { $('#rmsg').textContent = e.message; toast(e.message); b.disabled = false; b.innerHTML = ic('register', '') + 'Register student'; }
+    try { const r = await api('register', fdta, true); toast(`Registered · ${r.no} · BECI will review it`); refreshCounts(); navTo('students'); setTimeout(() => studentSheet(r.id), 350); }
+    catch (e) { $('#rmsg').textContent = e.message; toast(e.message, 'err'); b.disabled = false; b.innerHTML = ic('register', '') + 'Register student'; }
   });
 };
 
 /* ---------- Students ---------- */
 const SF = { q: '', status: '', campus: '', agency: '', soon: false };
 SCREENS.students = async () => {
-  const hq = location.hash.split('?')[1];
+  const hq = navQ();
   if (hq) { SF.status = ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'].includes(hq) ? hq : ''; SF.soon = hq === 'soon'; if (hq === 'soon') SF.status = 'confirmed'; }
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', ROLE === 'agent' ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
@@ -430,7 +505,7 @@ SCREENS.students = async () => {
   $('#sseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SF.status = b.dataset.v; SF.soon = false; $$('#sseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); });
   $('#scamp').addEventListener('change', e => { SF.campus = e.target.value; load(); });
   $('#sag')?.addEventListener('change', e => { SF.agency = e.target.value; load(); });
-  $('#clrSoon')?.addEventListener('click', () => { history.replaceState(null, '', '#students'); SF.soon = false; SF.status = ''; route(); });
+  $('#clrSoon')?.addEventListener('click', () => { SF.soon = false; SF.status = ''; navTo('students', true); });
   load();
 };
 
@@ -459,7 +534,7 @@ async function studentSheet(id) {
 }
 async function decide(id, d, reason) {
   try { const r = await api('decide', { id, do: d, reason }); toast(r.msg); closeSheet(); refreshCounts(); route(); }
-  catch (e) { toast(e.message); }
+  catch (e) { toast(e.message, 'err'); }
 }
 view.addEventListener('click', e => {
   const q = e.target.closest('[data-fromq]'); if (q) { REG = JSON.parse(q.dataset.fromq); go('register'); return; }
@@ -469,7 +544,7 @@ view.addEventListener('click', e => {
 /* ---------- Invoices ---------- */
 let IF = '';
 SCREENS.invoices = async () => {
-  const hq = location.hash.split('?')[1]; if (hq) IF = hq;
+  const hq = navQ(); if (hq) IF = hq;
   const { list, today } = await api('invoices');
   const st = i => i.status === 'unpaid' && i.due_date < today ? 'overdue' : i.status;
   const sum = k => list.filter(i => k === 'overdue' ? st(i) === 'overdue' : i.status === k).reduce((a, i) => a + Number(i.total), 0);
@@ -490,7 +565,7 @@ SCREENS.invoices = async () => {
       : `<p class="empty">${list.length ? 'No invoices with this status.' : 'No invoices yet. They appear when BECI approves a registration.'}</p>`;
   };
   $('#iseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; IF = b.dataset.v; $$('#iseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
-  $('#iout').addEventListener('click', async e => { const b = e.target.closest('[data-paid]'); if (!b) return; b.disabled = true; try { const r = await api('invoice_paid', { id: +b.dataset.paid, paid: b.dataset.p === '1' }); toast(r.msg); refreshCounts(); SCREENS.invoices(); } catch (er) { toast(er.message); b.disabled = false; } });
+  $('#iout').addEventListener('click', async e => { const b = e.target.closest('[data-paid]'); if (!b) return; b.disabled = true; try { const r = await api('invoice_paid', { id: +b.dataset.paid, paid: b.dataset.p === '1' }); toast(r.msg); refreshCounts(); SCREENS.invoices(); } catch (er) { toast(er.message, 'err'); b.disabled = false; } });
   draw();
 };
 
@@ -512,14 +587,14 @@ SCREENS.approvals = async () => {
   view.querySelector('.vin').addEventListener('click', async e => {
     const a = e.target.closest('[data-apr]'); if (a) { a.disabled = true; return decide(+a.dataset.apr, 'approve'); }
     const o = e.target.closest('[data-stu-open]'); if (o) return studentSheet(+o.dataset.stuOpen);
-    const g = e.target.closest('[data-ag]'); if (g) { try { const r = await api('agency_decide', { id: +g.dataset.ag, do: g.dataset.do }); toast(r.msg); AGS = null; refreshCounts(); route(); } catch (er) { toast(er.message); } }
+    const g = e.target.closest('[data-ag]'); if (g) { try { const r = await api('agency_decide', { id: +g.dataset.ag, do: g.dataset.do }); toast(r.msg); AGS = null; refreshCounts(); route(); } catch (er) { toast(er.message, 'err'); } }
   });
 };
 
 /* ---------- Agencies (staff) ---------- */
 let AF = { q: '', st: '' };
 SCREENS.agencies = async () => {
-  const hq = location.hash.split('?')[1]; if (hq) AF.st = hq;
+  const hq = navQ(); if (hq) AF.st = hq;
   const { list } = await api('agencies');
   paint(head('Agencies', 'Partner agencies and their students. Agencies from EduCare are added with "Import from EduCare".', `<div class="acts"><button class="b" type="button" id="imp">${ic('up', '')}Import from EduCare</button><button class="b p" type="button" id="addAg">${ic('plus', '')}Add agency</button></div>`) + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="aq" placeholder="Search agency or country" value="${esc(AF.q)}"></label>
@@ -538,7 +613,7 @@ SCREENS.agencies = async () => {
   $('#agout').addEventListener('click', async e => {
     const g = e.target.closest('[data-ag]');
     if (g) { if (g.dataset.do === 'off' && !await confirmSheet('Turn off this agency?', 'Its agents are signed out and cannot sign in until you turn it on again. Students and invoices stay.')) return;
-      try { const r = await api('agency_decide', { id: +g.dataset.ag, do: g.dataset.do }); toast(r.msg); AGS = null; refreshCounts(); SCREENS.agencies(); } catch (er) { toast(er.message); } return; }
+      try { const r = await api('agency_decide', { id: +g.dataset.ag, do: g.dataset.do }); toast(r.msg); AGS = null; refreshCounts(); SCREENS.agencies(); } catch (er) { toast(er.message, 'err'); } return; }
     const ed = e.target.closest('[data-edit]'); if (ed) return agencySheet(list.find(a => a.id == ed.dataset.edit));
     const st = e.target.closest('[data-agst]'); if (st) { SF.agency = st.dataset.agst; SF.status = ''; SF.q = ''; go('students'); }
   });
@@ -552,7 +627,7 @@ function agencySheet(a) {
     ${a.id ? '' : '<p class="note">The agency is approved right away. Then add its agents in Users &amp; roles (Super Admin).</p>'}`,
     '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="agSave">Save</button>');
   $('#agSave', el).addEventListener('click', async () => { const f = $('#agf', el); if (!f.name.value.trim()) return f.name.focus();
-    try { await api('agency_save', { id: a.id || 0, ...Object.fromEntries(new FormData(f)) }); toast('Saved'); closeSheet(); AGS = null; SCREENS.agencies(); } catch (e) { toast(e.message); } });
+    try { await api('agency_save', { id: a.id || 0, ...Object.fromEntries(new FormData(f)) }); toast('Saved'); closeSheet(); AGS = null; SCREENS.agencies(); } catch (e) { toast(e.message, 'err'); } });
 }
 function importSheet() {
   const el = sheet('Import from EduCare', `<p style="margin:0">Export the agency list and student names from EduCare as a <b>CSV file</b> with these columns: <b>agency, country, student</b>.</p>
@@ -581,7 +656,7 @@ SCREENS.setup = async () => {
   const st = $('#saveSt'), timers = {};
   let pending = 0, refreshB = debounce(async () => { try { B = await api('me'); } catch (e) {} }, 800);
   const status = (t, cls) => { st.textContent = t; st.className = 'saved ' + (cls || ''); };
-  const saveLater = (key, fn) => { clearTimeout(timers[key]); status('Saving…', 'busy'); timers[key] = setTimeout(async () => { pending++; try { await fn(); pending--; if (!pending) status('All changes saved ✓'); refreshB(); } catch (e) { pending--; status('Not saved – ' + e.message, 'err'); toast(e.message); } }, 500); };
+  const saveLater = (key, fn) => { clearTimeout(timers[key]); status('Saving…', 'busy'); timers[key] = setTimeout(async () => { pending++; try { await fn(); pending--; if (!pending) status('All changes saved ✓'); refreshB(); } catch (e) { pending--; status('Not saved – ' + e.message, 'err'); toast(e.message, 'err'); } }, 500); };
   const pane = () => ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB]();
   $('#stab').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_TAB = b.dataset.v; $$('#stab button').forEach(x => x.setAttribute('aria-pressed', x === b)); pane(); };
 
@@ -613,11 +688,11 @@ SCREENS.setup = async () => {
       if (s) { const el = s.closest('.rtc'), i = $(`[data-f=${s.dataset.step}]`, el); i.value = Math.max(+i.min || 0, Math.min(+i.max || 999, (+i.value || 0) + +s.dataset.d)); save(el); return; }
       const rm = e.target.closest('[data-rm]');
       if (rm) { if (!await confirmSheet('Remove this room type?', 'If students, quotes or holds already use it, switch it Off instead.', 'Remove')) return;
-        try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); refreshB(); } catch (er) { toast(er.message); } return; }
+        try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); refreshB(); } catch (er) { toast(er.message, 'err'); } return; }
       if (e.target.closest('#addRoom')) { const bld = Object.keys(groups).find(Boolean) || ''; const nr = { campus: SET_CAMP, building: bld, name: 'New room type', cap: 2, rooms: 0, price_week: 0, active: 1 };
-        try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message); } return; }
+        try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message, 'err'); } return; }
       if (e.target.closest('#suSample')) { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
-        try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (er) { toast(er.message); } }
+        try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (er) { toast(er.message, 'err'); } }
     };
   }
 
@@ -635,8 +710,8 @@ SCREENS.setup = async () => {
     P.onclick = async e => {
       const rm = e.target.closest('[data-rmc]');
       if (rm) { if (!await confirmSheet('Remove this course?', 'If students or quotes already use it, switch it Off instead.', 'Remove')) return;
-        try { toast((await api('setup_remove', { kind: 'course', id: +rm.dataset.rmc })).msg); d.courses = d.courses.filter(c => c.id != rm.dataset.rmc); courses(); refreshB(); } catch (er) { toast(er.message); } return; }
-      if (e.target.closest('#addCourse')) { try { const r = await api('setup_item', { kind: 'course', name: 'New course', wk: 0, active: 1 }); d.courses.push({ id: r.id, name: 'New course', price_week: 0, active: 1 }); courses(); refreshB(); const inp = $(`.crow[data-id="${r.id}"] [data-f=name]`); inp.focus(); inp.select(); } catch (er) { toast(er.message); } }
+        try { toast((await api('setup_remove', { kind: 'course', id: +rm.dataset.rmc })).msg); d.courses = d.courses.filter(c => c.id != rm.dataset.rmc); courses(); refreshB(); } catch (er) { toast(er.message, 'err'); } return; }
+      if (e.target.closest('#addCourse')) { try { const r = await api('setup_item', { kind: 'course', name: 'New course', wk: 0, active: 1 }); d.courses.push({ id: r.id, name: 'New course', price_week: 0, active: 1 }); courses(); refreshB(); const inp = $(`.crow[data-id="${r.id}"] [data-f=name]`); inp.focus(); inp.select(); } catch (er) { toast(er.message, 'err'); } }
     };
   }
 
@@ -656,7 +731,7 @@ SCREENS.setup = async () => {
       <label class="f">Secret key<input type="password" id="eduKey" placeholder="${d.educare.hasKey ? '•••••••• (saved – leave empty to keep)' : 'Paste the key from EduCare'}" autocomplete="off"></label></div>
       <div class="acts" style="margin-top:12px"><button class="b" type="button" id="eduSave">Save link</button><button class="b" type="button" id="eduTest">Test</button><button class="b p" type="button" id="eduSync">Sync agencies &amp; active students now</button>
       <span class="note">${d.educare.synced ? 'Last sync: ' + esc(d.educare.synced) : 'Not synced yet'}</span></div></section>`;
-    const btn = (id, fn) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { toast((await fn()).msg); } catch (e) { toast(e.message); } b.disabled = false; };
+    const btn = (id, fn) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { toast((await fn()).msg); } catch (e) { toast(e.message, 'err'); } b.disabled = false; };
     btn('#eduSave', async () => { const r = await api('educare_save', { url: $('#eduUrl').value, key: $('#eduKey').value }); setTimeout(() => SCREENS.setup(), 400); return r; });
     btn('#eduTest', () => api('educare_test'));
     btn('#eduSync', async () => { const r = await api('educare_sync'); setTimeout(() => SCREENS.setup(), 400); return r; });
@@ -693,8 +768,8 @@ SCREENS.users = async () => {
   view.querySelector('.vin').addEventListener('click', async e => {
     const r = e.target.closest('[data-reset]'); const t = e.target.closest('[data-tog]');
     const u = d.list.find(x => x.id == (r || t)?.dataset[r ? 'reset' : 'tog']); if (!u) return;
-    if (r) { if (!await confirmSheet('Give ' + u.name + ' a new password?', 'Their old password stops working and they are signed out everywhere.')) return; try { const x = await api('user_reset', { id: u.id }); tempSheet(u.name, x.temp); SCREENS.users(); } catch (er) { toast(er.message); } }
-    if (t) { try { const x = await api('user_toggle', { id: u.id }); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message); } }
+    if (r) { if (!await confirmSheet('Give ' + u.name + ' a new password?', 'Their old password stops working and they are signed out everywhere.')) return; try { const x = await api('user_reset', { id: u.id }); tempSheet(u.name, x.temp); SCREENS.users(); } catch (er) { toast(er.message, 'err'); } }
+    if (t) { try { const x = await api('user_toggle', { id: u.id }); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message, 'err'); } }
   });
 };
 
@@ -805,7 +880,7 @@ const bellB = $('#bellBtn'), bellP = $('#bellP');
 const closeBell = () => { bellP.hidden = true; bellB.setAttribute('aria-expanded', 'false'); };
 bellB.addEventListener('click', e => { e.stopPropagation(); const o = bellP.hidden; bellP.hidden = !o; bellB.setAttribute('aria-expanded', String(o)); if (o) refreshCounts(); });
 document.addEventListener('click', e => { if (!bellP.hidden && (!e.target.closest('.bellw') || e.target.closest('.todo'))) closeBell(); });
-addEventListener('hashchange', closeBell);
+document.addEventListener('bp:nav', closeBell);
 
 start();
 })();

@@ -3,6 +3,7 @@
    Answers are JSON: {ok:true, ...} or {ok:false, err:"message people can read"}.
    Every change needs the X-CSRF header, and every action checks the role on the server. */
 require __DIR__ . '/lib/boot.php';
+require __DIR__ . '/lib/quote.php';
 boot_web();
 header('Cache-Control: no-store');
 
@@ -168,6 +169,23 @@ case 'quote_save':
     q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         [$no, $m['agency_id'], $m['id'], $campus, $course, $room, $start, $weeks, $n, $pr['total'], now()]);
     out(['no' => $no]);
+
+case 'quote_mail':   // email a quotation (saved or estimate) – uses the hosting's mail (PHP mail())
+    $m = need('agent', 'super', 'sales');
+    $to = strtolower(str('to'));
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email address.');
+    if ((int)val("SELECT COUNT(*) FROM activity WHERE user_id = ? AND what = 'quote_mail' AND created_at > ?", [$m['id'], date('Y-m-d H:i:s', time() - 3600)]) >= 20) fail('You sent many emails in the last hour. Please wait a little.');
+    $q = quote_build($IN, $m);
+    if (is_string($q)) fail($q);
+    $host = preg_replace('/[^a-z0-9.-]/i', '', preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? 'beciportal.com'));
+    $from = cfg('mail_from') ?: ('noreply@' . preg_replace('/^www\./', '', $host));
+    $subject = 'BECI quotation' . ($q['no'] ? ' ' . $q['no'] : '') . ' – ' . $q['course'] . ', ' . $q['p']['campus'] . ' Campus, ' . $q['p']['weeks'] . ' weeks';
+    $html = '<!DOCTYPE html><html><body style="margin:0;padding:20px;background:#f3f6f4">' . quote_html($q, true, str('msg', 1000)) . '</body></html>';
+    $headers = implode("\r\n", ['MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'From: BECI Portal <' . $from . '>', 'Reply-To: ' . (filter_var(cfg('support'), FILTER_VALIDATE_EMAIL) ? cfg('support') : $from), 'X-Mailer: beciportal']);
+    $ok = function_exists('mail') && @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $html, $headers, '-f' . $from);
+    if (!$ok) fail('The email could not be sent from this hosting. Use "Save as PDF" and attach it, or ask BECI to turn on email for beciportal.com.');
+    logit('quote_mail', ($q['no'] ?: 'estimate') . " to $to");
+    out(['msg' => "Sent to $to"]);
 
 case 'quotes':
     $m = need();
