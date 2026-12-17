@@ -87,6 +87,7 @@ const INDEXES = [
     ['holds', 'hd_rooms', 'campus, room_type_id, status'], ['holds', 'hd_expire', 'status, expires_at'],
     ['quotes', 'q_agency', 'agency_id'], ['documents', 'doc_student', 'student_id'], ['users', 'u_agency', 'agency_id'],
     ['activity', 'act_user', 'user_id, what, created_at'], ['activity', 'act_time', 'created_at'], ['tokens', 'tok_user', 'user_id'],
+    ['activity', 'act_ip', 'ip'], ['activity', 'act_what', 'what, created_at'],
     ['agencies', 'ag_status', 'status, name'], ['agencies', 'ag_educare', 'educare_id'],
 ];
 function add_indexes(PDO $pdo, string $driver): void {
@@ -163,7 +164,12 @@ function is_staff(): bool { return is_role('super', 'president', 'vp', 'sales', 
 function my_campus(?array $m = null): string { $m = $m ?? me(); return $m && $m['role'] === 'director' ? (string)($m['campus'] ?? '') : ''; }
 
 /* ---------- logins: 5 wrong tries = 15 minutes wait for that device/network ---------- */
-function ip(): string { return substr($_SERVER['REMOTE_ADDR'] ?? '0', 0, 64); }
+/* the visitor's IP. Behind Cloudflare set 'trust_cloudflare' => true in config.php, so the real IP is used (otherwise that header could be faked). */
+function ip(): string {
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0');
+    if (cfg('trust_cloudflare') && !empty($_SERVER['HTTP_CF_CONNECTING_IP']) && filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP)) $ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
+    return substr($ip, 0, 64);
+}
 function login_blocked(): int {
     $r = one('SELECT n, until FROM attempts WHERE ip = ?', [ip()]);
     if ($r && $r['until'] && strtotime($r['until']) > time()) return (int)ceil((strtotime($r['until']) - time()) / 60);
@@ -185,9 +191,11 @@ function login_ok(array $u): void {
 }
 
 /* ---------- activity log ---------- */
-function logit(string $what, string $detail = ''): void {
-    $m = me();
-    q('INSERT INTO activity (user_id, what, detail, created_at) VALUES (?, ?, ?, ?)', [$m['id'] ?? null, $what, mb_substr($detail, 0, 500), now()]);
+/* every entry keeps who (also their name, in case the account is deleted later), what, the IP address and the device */
+function logit(string $what, string $detail = '', ?array $who = null): void {
+    $m = $who ?? me();
+    try { q('INSERT INTO activity (user_id, name, what, detail, ip, ua, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$m['id'] ?? null, $m['name'] ?? null, $what, mb_substr($detail, 0, 500), ip(), device_name(), now()]); }
+    catch (Throwable $e) { q('INSERT INTO activity (user_id, what, detail, created_at) VALUES (?, ?, ?, ?)', [$m['id'] ?? null, $what, mb_substr($detail, 0, 500), now()]); }
 }
 
 /* ---------- money + rooms ---------- */
@@ -223,7 +231,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 9) return;
+    if ($ver >= 10) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -235,7 +243,8 @@ function ensure_schema(): void {
     if ($ver < 7) add_col(db(), $sqlite, 'users', 'photo', 'VARCHAR(40) NULL');
     if ($ver < 8) db()->exec("CREATE TABLE IF NOT EXISTS tokens (id $id, user_id $ref NOT NULL, selector VARCHAR(32) NOT NULL UNIQUE, vhash VARCHAR(64) NOT NULL, uv INT NOT NULL DEFAULT 1, ua VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, last_used DATETIME NULL)$t");
     if ($ver < 9) { if ($sqlite) foreach (['st_agency', 'st_rooms', 'inv_agency', 'hd_rooms'] as $old) db()->exec("DROP INDEX IF EXISTS $old"); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
-    setting_set('schema', '9');
+    if ($ver < 10) { foreach ([['name', 'VARCHAR(120) NULL'], ['ip', 'VARCHAR(64) NULL'], ['ua', 'VARCHAR(80) NULL']] as [$c, $ty]) add_col(db(), $sqlite, 'activity', $c, $ty); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
+    setting_set('schema', '10');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
@@ -243,9 +252,9 @@ function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): vo
     if (!$has) $pdo->exec("ALTER TABLE $t ADD COLUMN $c $type");
 }
 /* Pages each role can have. The Super Admin can switch pages off (or back on) for one account; Dashboard is always on. */
-const PAGES = ['approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
+const PAGES = ['logs' => 'Logs', 'approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
 const ROLE_PAGES = [
-    'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users'],
+    'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users', 'logs'],
     'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
     'vp' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
     'sales' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],

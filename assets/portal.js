@@ -79,7 +79,7 @@ const debounce = (f, ms = 250) => { let t; return (...a) => { clearTimeout(t); t
 const store = { get: k => { try { return localStorage.getItem('bp_' + k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('bp_' + k, v); } catch (e) {} } };
 
 /* ---------- icons (same line style as Studio) ---------- */
-const P = { guide: '<path d="M4 4.5c2.2-.9 4.2-.6 6 .9v11c-1.8-1.5-3.8-1.8-6-.9z"/><path d="M16 4.5c-2.2-.9-4.2-.6-6 .9v11c1.8-1.5 3.8-1.8 6-.9z"/>', home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/><path d="M8.3 16v-4.2h3.4V16"/>',
+const P = { logs: '<path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7 7.5h6M7 10.5h6M7 13.5h3.5"/>', guide: '<path d="M4 4.5c2.2-.9 4.2-.6 6 .9v11c-1.8-1.5-3.8-1.8-6-.9z"/><path d="M16 4.5c-2.2-.9-4.2-.6-6 .9v11c1.8-1.5 3.8-1.8 6-.9z"/>', home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/><path d="M8.3 16v-4.2h3.4V16"/>',
   quote: '<rect x="4" y="2.8" width="12" height="14.4" rx="2"/><path d="M7 6.5h6M7 9.5h6M7 12.5h3.5"/>',
   rooms: '<path d="M2.8 15.5V5.5M2.8 11.5h14.4v4M17.2 11.5V9.8a2 2 0 0 0-2-2H9.5v3.7"/><circle cx="6" cy="9.3" r="1.6"/>',
   register: '<circle cx="8" cy="6.8" r="3"/><path d="M2.8 16.5c.6-3 2.7-4.6 5.2-4.6s4.6 1.6 5.2 4.6"/><path d="M15.5 6.5v5M13 9h5"/>',
@@ -103,7 +103,7 @@ const P = { guide: '<path d="M4 4.5c2.2-.9 4.2-.6 6 .9v11c-1.8-1.5-3.8-1.8-6-.9z
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const NAMES = { logs: 'Logs', profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
@@ -117,7 +117,7 @@ const MENU = {
   vp: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
   director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
   marketing: ['home', 'approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
-  super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users'],
+  super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users', 'logs'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
 const TABS = { president: ['home', 'approvals', 'students', 'invoices', 'rooms'], vp: ['home', 'approvals', 'students', 'invoices', 'rooms'], student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
@@ -1134,6 +1134,61 @@ function idleWatch() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > LIM) out(); });
 }
 
+/* =================== LOGS (Super Admin only): who did what, when, from which IP and device =================== */
+const LOGT = {
+  login: ['Signed in', 'ok', 'signin'], logout: ['Signed out', 'off', 'signin'], login_failed: ['Wrong password', 'bad', 'security'], login_locked: ['Blocked: too many tries', 'bad', 'security'],
+  password: ['Changed password', 'info', 'security'], username: ['Changed username', 'info', 'security'], sessions_end: ['Signed out other devices', 'info', 'security'],
+  profile: ['Updated profile', 'off', 'accounts'], photo: ['Changed photo', 'off', 'accounts'],
+  register: ['Registered a student', 'ok', 'students'], register_edit: ['Edited a registration', 'info', 'students'], approve: ['Approved a registration', 'ok', 'students'], reject: ['Rejected a registration', 'bad', 'students'],
+  paid: ['Marked invoice paid', 'ok', 'money'], unpaid: ['Marked invoice unpaid', 'warn', 'money'], quote_save: ['Saved a quotation', 'info', 'money'], quote_mail: ['Emailed a quotation', 'info', 'money'],
+  hold: ['Held a room (24 h)', 'warn', 'rooms'], hold_release: ['Released a room hold', 'off', 'rooms'],
+  user_add: ['Added an account', 'ok', 'accounts'], user_reset: ['New password for someone', 'warn', 'accounts'], user_toggle: ['Turned an account on/off', 'warn', 'accounts'], user_delete: ['Deleted an account', 'bad', 'accounts'],
+  user_pages: ['Changed page access', 'info', 'accounts'], user_country: ['Changed countries', 'info', 'accounts'],
+  agency_approved: ['Approved an agency', 'ok', 'agencies'], agency_rejected: ['Rejected an agency', 'bad', 'agencies'], agency_off: ['Turned an agency off', 'warn', 'agencies'], agency_save: ['Saved an agency', 'info', 'agencies'],
+  import: ['Imported from EduCare', 'info', 'agencies'], educare: ['Changed EduCare link', 'warn', 'setup'], setup: ['Changed Admin Setup', 'info', 'setup'], price: ['Changed a price', 'info', 'setup'], demo: ['Demo data', 'off', 'setup'], logs_export: ['Downloaded the logs', 'info', 'security'],
+};
+const LG = { group: '', when: '7d', q: '', ip: '', user: 0 };
+SCREENS.logs = async () => {
+  if (ROLE !== 'super') return navTo('home', true);
+  const d = await api('logs', { ...LG, limit: 100 });
+  const T = d.today || {};
+  const groups = [['', 'All'], ['signin', 'Sign-ins'], ['security', 'Security'], ['students', 'Students'], ['money', 'Invoices & quotes'], ['rooms', 'Rooms'], ['accounts', 'Accounts'], ['agencies', 'Agencies'], ['setup', 'Setup']];
+  paint(head('Logs', 'Everything that happens in the system: who, what, when, from which IP address and device. Only you (Super Admin) can see this page.', '<button class="b" type="button" id="lgCsv">⬇ Download CSV</button>') + `
+    <div class="kpis lgk" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="kpi" style="--c:#1f6fd6"><i>${ic('logs', '')}</i><b>${(T.n || 0).toLocaleString()}</b><span>Actions today</span></div>
+      <div class="kpi" style="--c:#00873F"><i>${ic('users', '')}</i><b>${(T.logins || 0).toLocaleString()}</b><span>Sign-ins today</span></div>
+      <div class="kpi" style="--c:#c62828"><i>${ic('clock', '')}</i><b>${(T.failed || 0).toLocaleString()}</b><span>Wrong passwords today</span></div>
+      <div class="kpi" style="--c:#7b4fd6"><i>${ic('agencies', '')}</i><b>${(T.ips || 0).toLocaleString()}</b><span>IP addresses today</span></div></div>
+    <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="lgq" placeholder="Search name, action, details or IP" value="${esc(LG.q)}"></label>
+      <select id="lgw" aria-label="Time">${opts([['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['', 'All time']], LG.when)}</select>
+      <select id="lgu" aria-label="Person">${opts([['0', 'Everyone'], ...(d.users || []).map(u => [String(u.id), u.name + ' (@' + (u.username || '') + ')'])], String(LG.user || 0))}</select></div>
+    <div class="tool"><div class="seg" id="lgg">${groups.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${LG.group === k}">${t}</button>`).join('')}</div>
+      ${LG.ip ? `<span class="chipb on" id="lgip">IP ${esc(LG.ip)} ✕</span>` : ''}</div>
+    <section class="card"><div id="lgout"></div></section>`);
+  let list = d.list, more = d.more, next = d.next, total = d.total, seq = 0;
+  const when = t => { const x = new Date(t.replace(' ', 'T')); return `<b>${x.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</b><small>${x.toLocaleDateString('en', { month: 'short', day: 'numeric', year: x.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined })}</small>`; };
+  const draw = () => {
+    const o = $('#lgout'); if (!o) return;
+    o.innerHTML = list.length ? `<p class="note" style="margin-bottom:8px">${total.toLocaleString()} entr${total === 1 ? 'y' : 'ies'}${list.length < total ? ` · showing ${list.length.toLocaleString()}` : ''}</p>
+      <div class="tw"><table class="t stack lgt"><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Details</th><th>IP address · device</th></tr></thead><tbody>
+      ${list.map(l => { const t = LOGT[l.what] || [l.what.replace(/_/g, ' '), 'off']; return `<tr class="lg-${t[1]}"><td class="nw">${when(l.created_at)}</td>
+        <td><div class="uname">${l.user_id ? avHtml({ id: l.user_id, name: l.name || '?', photo: l.photo }) : '<span class="av lgx">?</span>'}<div><b>${esc(l.name || (l.what.startsWith('login') ? 'Unknown' : 'System'))}</b><small>${l.username ? '@' + esc(l.username) : ''}${l.role ? ' · ' + esc(({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', director: 'Campus Director', marketing: 'Marketing Manager', agent: 'Agent', student: 'Student' })[l.role] || l.role) : ''}</small></div></div></td>
+        <td class="m2"><span class="st lgs ${t[1]}">${esc(t[0])}</span></td><td class="m2 lgd">${esc(l.detail || '')}</td>
+        <td class="m2">${l.ip ? `<button type="button" class="lnk mono" data-ip="${esc(l.ip)}" title="Show everything from this IP">${esc(l.ip)}</button>` : '<span class="dash">—</span>'}<small>${esc(l.ua || '')}</small></td></tr>`; }).join('')}</tbody></table></div>`
+      : `<p class="empty">Nothing found${LG.when === 'today' ? ' today' : ''}.</p>`;
+    moreRow(o, more, total - list.length, async () => { const my = seq, x = await api('logs', { ...LG, limit: 100, offset: next }); if (my !== seq) return; list = list.concat(x.list); more = x.more; next = x.next; const y = scrollY; draw(); scrollTo(0, y); });
+  };
+  const reload = async () => { const my = ++seq; const x = await api('logs', { ...LG, limit: 100 }); if (my !== seq) return; list = x.list; more = x.more; next = x.next; total = x.total; draw(); };
+  $('#lgq').addEventListener('input', debounce(() => { LG.q = $('#lgq').value.trim(); reload().catch(e => toast(e.message, 'err')); }, 300));
+  $('#lgw').onchange = e => { LG.when = e.target.value; reload().catch(er => toast(er.message, 'err')); };
+  $('#lgu').onchange = e => { LG.user = +e.target.value; reload().catch(er => toast(er.message, 'err')); };
+  $('#lgg').onclick = e => { const b = e.target.closest('button'); if (!b) return; LG.group = b.dataset.v; $$('#lgg button').forEach(x => x.setAttribute('aria-pressed', x === b)); reload().catch(er => toast(er.message, 'err')); };
+  $('#lgout').onclick = e => { const b = e.target.closest('[data-ip]'); if (!b) return; LG.ip = b.dataset.ip; SCREENS.logs(); };
+  $('#lgip')?.addEventListener('click', () => { LG.ip = ''; SCREENS.logs(); });
+  $('#lgCsv').onclick = () => { const q = new URLSearchParams({ a: 'logs_csv', group: LG.group, when: LG.when, q: LG.q, ip: LG.ip, user: LG.user }); location.href = 'api.php?' + q; };
+  draw();
+};
+
 /* =================== MY PROFILE: everything about my own account on one page =================== */
 SCREENS.profile = SCREENS.s_profile = async () => {
   const edu = ROLE === 'student' && B.educare, realEmail = /@users\.beciportal$/.test(ME.email || '') ? '' : (ME.email || '');
@@ -1189,7 +1244,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-17c';
+const WN_VER = '2026-12-17d';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1248,6 +1303,7 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-17', t: 'Logs', p: 'See everything that happens: who, what, when, IP address and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },
   { d: '2026-12-17', t: 'Remember me and automatic sign-out', p: 'Tick Remember me to stay signed in for 30 days on your own device. Without it you are signed out after 30 minutes without activity (with a warning first). My profile → Security can sign out your other devices.', ok: true },
   { d: '2026-12-17', t: 'My profile', p: 'Photo, name, email, username, password and security – all on one page. Tap your photo at the top right.', ok: true },
   { d: '2026-12-17', t: 'New name: BECI Integrated System', p: 'One system for agencies, BECI staff and students.', ok: true },
@@ -1268,7 +1324,7 @@ const NEWS = () => [
   { d: '2026-12-16', t: 'Sign in with a username', p: 'No email needed to sign in. You can change your username in your account menu.', ok: true },
 ].filter(x => x.ok);
 let G_TAB = 'tut', G_SEL = null, G_Q = '';
-const PAGE_DESC = { home: 'Your numbers, to-dos and calendar', approvals: 'Approve registrations and agencies', students: 'Every student and their status', invoices: 'Invoices, payments and PDFs', agencies: 'Partner agencies', rooms: 'Open beds and 24-hour holds', quote: 'Prices, PDF and email quotes', register: 'Register a new student', setup: 'Rooms, courses and prices', users: 'Accounts and what they see', guide: 'Help and what is new' };
+const PAGE_DESC = { logs: 'Who did what, when, IP and device', home: 'Your numbers, to-dos and calendar', approvals: 'Approve registrations and agencies', students: 'Every student and their status', invoices: 'Invoices, payments and PDFs', agencies: 'Partner agencies', rooms: 'Open beds and 24-hour holds', quote: 'Prices, PDF and email quotes', register: 'Register a new student', setup: 'Rooms, courses and prices', users: 'Accounts and what they see', guide: 'Help and what is new' };
 SCREENS.guide = async () => {
   const q = navQ(); if (q === 'access' || q === 'new' || q === 'tut') G_TAB = q;
   try { localStorage.setItem('bp_wn', WN_VER); } catch (e) {} $('.snav a[data-n=guide] .cnt')?.setAttribute('hidden', '');

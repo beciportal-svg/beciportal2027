@@ -1063,3 +1063,18 @@ dialog{transition:transform .45s var(--ios)}
 /* loading placeholders show only when loading is slow (no grey flash on fast loads) */
 .sk{opacity:0;animation:skShow .25s ease .28s forwards,skm 1.4s linear infinite!important}
 @keyframes skShow{to{opacity:1}}
+/* ===== Logs ===== */
+.lgt td{vertical-align:middle}.lgt td.nw b{display:block;font-size:14px}.lgt td.nw small{color:var(--soft);font-size:12.5px}
+.lgt .uname .av{width:34px;height:34px;font-size:13px;background:linear-gradient(135deg,#3d8bfd,#1f5fbf);color:#fff;flex:none}
+.lgt .av.lgx{background:var(--chip);color:var(--soft);display:grid;place-items:center;border-radius:50%;font-weight:800}
+.lgd{max-width:340px;color:var(--soft);font-size:13.5px;overflow-wrap:anywhere}
+.lgt td.m2 small{display:block;color:var(--soft);font-size:12px;margin-top:2px}
+.lgt .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.st.lgs{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:700;white-space:nowrap}
+.st.lgs.ok{background:var(--tint);color:var(--g2)}.st.lgs.bad{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.st.lgs.warn{background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber)}.st.lgs.info{background:color-mix(in srgb,#1f6fd6 12%,transparent);color:#1f6fd6}
+.st.lgs.off{background:var(--chip);color:var(--soft)}
+tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+#lgip{cursor:pointer;background:var(--tint);color:var(--g2);font-weight:700}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .st.lgs.info{color:#8fb4ff}}:root[data-theme=dark] .st.lgs.info{color:#8fb4ff}
+@media (max-width:760px){.lgk{grid-template-columns:repeat(2,minmax(0,1fr))!important}.lgd{max-width:none}}

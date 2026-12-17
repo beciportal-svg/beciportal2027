@@ -17,16 +17,17 @@ function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
 if (!installed()) fail('beciportal is not set up yet. Open install.php first.', 503);
 ensure_schema();
-if (in_array($a, ['me', 'home', 'calendar', 'students', 'student', 'invoices', 'agencies', 'rooms', 'holds', 'quote_calc', 'quotes', 'users', 'activity', 'setup', 'sessions', 'ping', 'avatar', 'doc', 'my'], true)) { me(); session_write_close(); }
 
 $a = (string)($_GET['a'] ?? '');
 $IN = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('The page expired. Please reload.', 419);
     $IN = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') ? (json_decode((string)file_get_contents('php://input'), true) ?: []) : $_POST;
-} elseif (!in_array($a, ['doc', 'csv_template', 'avatar'], true)) {
+} elseif (!in_array($a, ['doc', 'csv_template', 'avatar', 'logs_csv'], true)) {
     fail('Use POST.', 405);
 }
+/* read-only requests release the session at once, so one person's requests run side by side */
+if (in_array($a, ['me', 'home', 'calendar', 'students', 'student', 'invoices', 'agencies', 'rooms', 'holds', 'quote_calc', 'quotes', 'users', 'activity', 'setup', 'sessions', 'ping', 'avatar', 'doc', 'my', 'logs'], true)) { me(); session_write_close(); }
 
 /* which students this account may see */
 function scope(array $m, string $alias = 's'): array {
@@ -65,7 +66,7 @@ const ACTION_PAGES = [
     'register' => ['register'],
     'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
-    'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
+    'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
 ];
 if (isset(ACTION_PAGES[$a]) && ($mm = me()) && $mm['role'] !== 'student' && !array_intersect(ACTION_PAGES[$a], my_pages($mm))) fail('This page is switched off for your account. Ask the Super Admin.', 403);
 
@@ -73,7 +74,7 @@ switch ($a) {
 
 /* ---------------- sign in / out ---------------- */
 case 'login':
-    if ($w = login_blocked()) fail("Too many wrong tries. Please wait $w minutes.", 429);
+    if ($w = login_blocked()) { logit('login_locked', 'username: ' . mb_substr(clean_username(str('username') ?: str('email')), 0, 60), ['id' => null, 'name' => null]); fail("Too many wrong tries. Please wait $w minutes.", 429); }
     ensure_schema();
     $login = clean_username(str('username') !== '' ? str('username') : str('email')); $pw = (string)($IN['password'] ?? '');
     $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.username = ? OR u.email = ? ORDER BY CASE WHEN u.username = ? THEN 0 ELSE 1 END LIMIT 1', [$login, $login, $login]);
@@ -89,17 +90,18 @@ case 'login':
             login_ok(one("SELECT * FROM users WHERE educare_id = ? AND role = 'student'", [$sid]));
             out([]);
         }
-        if (!$u) { login_fail(); fail('Wrong email or password.'); }
+        if (!$u) { login_fail(); logit('login_failed', 'username: ' . mb_substr($login, 0, 60), ['id' => null, 'name' => null]); fail('Wrong username or password.'); }
     }
-    if (!$u || !password_verify($pw, $u['hash'])) { login_fail(); fail('Wrong email or password.'); }
+    if (!$u || !password_verify($pw, $u['hash'])) { login_fail(); logit('login_failed', 'username: ' . mb_substr($login, 0, 60), $u ? ['id' => (int)$u['id'], 'name' => $u['name']] : ['id' => null, 'name' => null]); fail('Wrong username or password.'); }
     if ($u['role'] === 'agent' && $u['ast'] === 'pending') fail('Your agency is waiting for BECI to approve it. We will email you.');
     if (!(int)$u['active'] || ($u['role'] === 'agent' && $u['ast'] !== 'approved')) fail('This account is turned off. Please contact BECI.');
     login_ok($u);
     if (!empty($IN['remember'])) remember_new($u);
-    logit('login', device_name() . (!empty($IN['remember']) ? ' · remembered' : ''));
+    logit('login', !empty($IN['remember']) ? 'Remember me on (30 days)' : '');
     out([]);
 
 case 'logout':
+    if (me()) logit('logout', str('why') === 'idle' ? 'after 30 minutes without activity' : '');
     remember_forget();
     $_SESSION = ['csrf' => bin2hex(random_bytes(24))] + (str('why') === 'idle' ? ['out' => 'idle'] : []); session_regenerate_id(true);
     out([]);
@@ -230,6 +232,7 @@ case 'quote_save':
     $no = next_no('Q');
     q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         [$no, $m['agency_id'], $m['id'], $campus, $course, $room, $start, $weeks, $n, $pr['total'], now()]);
+    logit('quote_save', $no);
     out(['no' => $no]);
 
 case 'quote_mail':   // email a quotation (saved or estimate) – uses the hosting's mail (PHP mail())
@@ -751,6 +754,41 @@ case 'user_delete':   // remove an account for good (their students, quotes and 
     q('DELETE FROM users WHERE id = ?', [$u['id']]);
     logit('user_delete', ($u['username'] ?? $u['email']) . ' (' . $u['role'] . ')');
     out(['msg' => $u['name'] . ' deleted']);
+
+/* ---------------- logs (Super Admin only) ---------------- */
+case 'logs':
+case 'logs_csv':
+    $m = need('super');
+    if ($m['role'] !== 'super') fail('Only the Super Admin can see the logs.', 403);
+    $G = [ 'signin' => ['login', 'logout'], 'security' => ['login_failed', 'login_locked', 'password', 'sessions_end', 'username', 'user_reset', 'user_toggle'],
+           'students' => ['register', 'register_edit', 'approve', 'reject'], 'money' => ['paid', 'unpaid', 'quote_save', 'quote_mail'],
+           'rooms' => ['hold', 'hold_release'], 'accounts' => ['user_add', 'user_reset', 'user_toggle', 'user_delete', 'user_pages', 'user_country', 'photo', 'profile'],
+           'agencies' => ['agency_approved', 'agency_rejected', 'agency_off', 'agency_save', 'import', 'educare'], 'setup' => ['setup', 'price', 'demo'] ];
+    $IN = $a === 'logs_csv' ? $_GET : $IN;
+    $w = '1=1'; $p = [];
+    if (isset($G[$g = (string)($IN['group'] ?? '')])) { $w .= ' AND l.what IN (' . implode(',', array_fill(0, count($G[$g]), '?')) . ')'; array_push($p, ...$G[$g]); }
+    $since = ['today' => date('Y-m-d 00:00:00'), '7d' => date('Y-m-d H:i:s', strtotime('-7 days')), '30d' => date('Y-m-d H:i:s', strtotime('-30 days'))][(string)($IN['when'] ?? '')] ?? null;
+    if ($since) { $w .= ' AND l.created_at >= ?'; $p[] = $since; }
+    if (($ipq = trim((string)($IN['ip'] ?? ''))) !== '') { $w .= ' AND l.ip = ?'; $p[] = mb_substr($ipq, 0, 64); }
+    if (($uid = (int)($IN['user'] ?? 0))) { $w .= ' AND l.user_id = ?'; $p[] = $uid; }
+    if (($q = trim((string)($IN['q'] ?? ''))) !== '') { $w .= ' AND (l.detail LIKE ? OR l.what LIKE ? OR l.ip LIKE ? OR u.name LIKE ? OR l.name LIKE ? OR u.username LIKE ?)'; array_push($p, ...array_fill(0, 6, '%' . mb_substr($q, 0, 80) . '%')); }
+    $from = "FROM activity l LEFT JOIN users u ON u.id = l.user_id WHERE $w";
+    $cols = 'l.id, l.user_id, l.what, l.detail, l.ip, l.ua, l.created_at, COALESCE(u.name, l.name) AS name, u.username, u.role, u.photo';
+    if ($a === 'logs_csv') {
+        header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="beci-logs-' . date('Y-m-d') . '.csv"'); header('Cache-Control: no-store');
+        $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, ['Time', 'Name', 'Username', 'Role', 'Action', 'Details', 'IP address', 'Device']);
+        foreach (all("SELECT $cols $from ORDER BY l.id DESC LIMIT 50000", $p) as $r) fputcsv($o, [$r['created_at'], $r['name'] ?? '', $r['username'] ?? '', $r['role'] ? (ROLES[$r['role']] ?? $r['role']) : '', $r['what'], $r['detail'], $r['ip'] ?? '', $r['ua'] ?? '']);
+        logit('logs_export', 'downloaded logs as CSV'); exit;
+    }
+    $lim = max(1, min(200, int_('limit') ?: 100)); $off = max(0, int_('offset'));
+    $total = (int)val("SELECT COUNT(*) $from", $p);
+    $list = all("SELECT $cols $from ORDER BY l.id DESC LIMIT $lim OFFSET $off", $p);
+    foreach ($list as &$r) $r['photo'] = $r['photo'] ? photo_url(['id' => $r['user_id'], 'photo' => $r['photo']]) : '';
+    unset($r);
+    $day = date('Y-m-d 00:00:00');
+    $today = one("SELECT COUNT(*) AS n, SUM(CASE WHEN what = 'login' THEN 1 ELSE 0 END) AS logins, SUM(CASE WHEN what IN ('login_failed','login_locked') THEN 1 ELSE 0 END) AS failed, COUNT(DISTINCT ip) AS ips FROM activity WHERE created_at >= ?", [$day]);
+    out(['list' => $list, 'total' => $total, 'more' => $off + count($list) < $total, 'next' => $off + count($list), 'today' => array_map('intval', $today ?: []),
+         'users' => $off ? [] : all('SELECT id, name, username FROM users ORDER BY name')]);
 
 case 'activity':
     need('super');
