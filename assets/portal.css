@@ -491,3 +491,40 @@ tr.gone td{opacity:.55}
 .beta{display:inline-block;vertical-align:middle;font:800 11px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8a5d00;background:#fff1d6;border:1px solid #f0d27a;border-radius:99px;padding:4px 8px}
 .ax-card h1 .beta{font-size:12px;margin-left:6px;vertical-align:4px}
 @media (max-width:420px){.top .beta{display:none}}
+
+/* Admin Setup – automatic saving, room type cards */
+.saved{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:var(--g2);background:var(--tint);border-radius:99px;padding:8px 14px}
+.saved.busy{color:var(--amber);background:var(--amberbg)}.saved.err{color:var(--red);background:var(--redbg)}
+.rtgh{margin:18px 0 10px;font-size:15px;color:var(--soft);font-weight:800;letter-spacing:.02em}
+.rtg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.rtc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px;box-shadow:var(--shadow);transition:opacity .2s,border-color .2s}
+.rtc:focus-within{border-color:var(--g)}
+.rtc.off{opacity:.55}
+.rth{display:flex;align-items:center;gap:10px}
+.rtn{flex:1;font-weight:800!important;font-size:16px!important;border:1.5px solid transparent!important;background:transparent!important;padding:6px 8px!important;border-radius:10px!important;margin-left:-8px}
+.rtn:hover,.rtn:focus{border-color:var(--line)!important;background:var(--card)!important}
+.rtr{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}.rtr>span{color:var(--soft);font-weight:600}
+.stp{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.stp button{border:0;background:var(--chip);width:36px;height:36px;font-size:18px;font-weight:700;color:var(--ink);cursor:pointer}
+.stp button:hover{background:var(--tint);color:var(--g2)}
+.stp input{width:54px!important;border:0!important;border-radius:0!important;text-align:center;padding:6px 2px!important;font-weight:800;font-size:15px!important;-moz-appearance:textfield;appearance:textfield;background:var(--card)}
+.stp input::-webkit-inner-spin-button,.usd input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.usd{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--soft)}
+.usd input{width:96px!important;padding:8px 10px!important;border-radius:10px!important;font-weight:700;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.usd small{font-weight:600}
+.rtf{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed var(--line);padding-top:10px;font-size:13px}
+.rtf [data-total]{font-weight:800;color:var(--g2)}.rtf>span:last-child{display:flex;align-items:center;gap:8px}
+.rtbld{width:140px!important;padding:6px 8px!important;font-size:13px!important;border-radius:8px!important}
+.lnk.rm{color:var(--red);font-size:13px}
+.rtc.add{place-items:center;align-content:center;min-height:150px;border:2px dashed var(--line);box-shadow:none;background:transparent;color:var(--g2);font:inherit;font-weight:800;font-size:16px;cursor:pointer}
+.rtc.add small{display:block;color:var(--soft);font-weight:600;font-size:13px}.rtc.add:hover{border-color:var(--g);background:var(--tint)}
+.sw{position:relative;display:inline-block;width:46px;height:28px;flex:none;cursor:pointer}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .3s var(--spring)}
+.sw input:checked+i{background:var(--g)}.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--g);outline-offset:2px}
+.clist{display:grid;gap:8px}
+.crow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.crow:last-child{border:0}
+.crow>input{flex:1;font-weight:700}.crow.off{opacity:.55}
+@media (max-width:600px){.crow{flex-wrap:wrap}.crow>input{flex-basis:100%}.rtbld{width:110px!important}}

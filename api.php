@@ -427,6 +427,44 @@ case 'setup':
          'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
+/* Admin Setup saves one thing at a time (automatic saving in the app) */
+case 'setup_item':
+    need('super');
+    $id = int_('id'); $kind = str('kind');
+    if ($kind === 'course') {
+        $name = str('name', 120); $wk = max(0, (float)($IN['wk'] ?? 0)); $on = !empty($IN['active']) ? 1 : 0;
+        if ($id) { if (!one('SELECT id FROM courses WHERE id = ?', [$id])) fail('Course not found.', 404); q('UPDATE courses SET name = ?, price_week = ?, active = ? WHERE id = ?', [$name !== '' ? $name : 'Course', $wk, $on, $id]); }
+        else { q('INSERT INTO courses (name, price_week, active, sort) VALUES (?,?,?,?)', [$name !== '' ? $name : 'New course', $wk, $on, (int)val('SELECT COALESCE(MAX(sort),0)+1 FROM courses')]); $id = (int)db()->lastInsertId(); }
+        out(['id' => $id]);
+    }
+    if ($kind === 'room') {
+        $camp = str('campus'); if (!in_array($camp, CAMPUSES, true)) fail('Choose a campus.');
+        $name = str('name', 80); $bld = str('building', 80); $cap = max(1, min(12, int_('cap') ?: 1)); $rooms = max(0, min(999, int_('rooms'))); $wk = max(0, (float)($IN['wk'] ?? 0)); $on = !empty($IN['active']) ? 1 : 0;
+        if ($id) { if (!one('SELECT id FROM room_types WHERE id = ?', [$id])) fail('Room type not found.', 404); q('UPDATE room_types SET campus = ?, building = ?, name = ?, cap = ?, rooms = ?, price_week = ?, active = ? WHERE id = ?', [$camp, $bld, $name !== '' ? $name : 'Room', $cap, $rooms, $wk, $on, $id]); }
+        else { q('INSERT INTO room_types (campus, building, name, cap, rooms, price_week, active, sort) VALUES (?,?,?,?,?,?,?,?)', [$camp, $bld, $name !== '' ? $name : 'New room type', $cap, $rooms, $wk, $on, (int)val('SELECT COALESCE(MAX(sort),0)+1 FROM room_types')]); $id = (int)db()->lastInsertId(); }
+        out(['id' => $id]);
+    }
+    fail('Unknown item.');
+
+case 'setup_remove':
+    need('super');
+    $id = int_('id');
+    if (str('kind') === 'course') {
+        if (val('SELECT COUNT(*) FROM students WHERE course_id = ?', [$id]) || val('SELECT COUNT(*) FROM quotes WHERE course_id = ?', [$id])) fail('This course is used by students or quotes – switch it Off instead.');
+        q('DELETE FROM courses WHERE id = ?', [$id]); logit('setup', "course #$id removed"); out(['msg' => 'Course removed']);
+    }
+    ensure_schema();
+    if (val('SELECT COUNT(*) FROM students WHERE room_type_id = ?', [$id]) || val('SELECT COUNT(*) FROM quotes WHERE room_type_id = ?', [$id]) || val('SELECT COUNT(*) FROM holds WHERE room_type_id = ?', [$id])) fail('This room type is used by students, quotes or holds – switch it Off instead.');
+    q('DELETE FROM room_types WHERE id = ?', [$id]); logit('setup', "room type #$id removed"); out(['msg' => 'Room type removed']);
+
+case 'setup_setting':
+    need('super');
+    $k = str('k');
+    if ($k === 'reg_fee') setting_set('reg_fee', max(0, (float)($IN['v'] ?? 0)));
+    elseif ($k === 'bank') setting_set('bank', mb_substr((string)($IN['v'] ?? ''), 0, 1000));
+    else fail('Unknown setting.');
+    out([]);
+
 /* testing: give every room type rooms and a sample price (only where they are still 0) */
 case 'setup_sample':
     need('super');

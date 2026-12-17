@@ -569,41 +569,99 @@ function confirmSheet(title, text, yes = 'Yes, continue') {
     $('#cNo', el).onclick = () => { closeSheet(); res(false); }; $('#cYes', el).onclick = () => { closeSheet(); res(true); }; });
 }
 
-/* ---------- Admin setup (Super Admin) ---------- */
+/* ---------- Admin setup (Super Admin) – everything saves by itself ---------- */
+let SET_TAB = 'rooms', SET_CAMP = 'EOP';
 SCREENS.setup = async () => {
   const d = await api('setup');
-  const crow = c => `<tr data-id="${c.id || ''}"><td><input type="text" data-k="name" value="${esc(c.name || '')}" placeholder="Course name"></td><td><input type="number" data-k="wk" min="0" step="1" value="${c.price_week ?? ''}"></td><td><input class="tg" type="checkbox" data-k="active" ${c.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
-  const rrow = r => `<tr data-id="${r.id || ''}"><td><select data-k="campus">${opts(B.campuses.map(c => [c, c]), r.campus || 'EOP')}</select></td><td><input type="text" data-k="building" value="${esc(r.building || '')}" placeholder="Building (optional)"></td><td><input type="text" data-k="name" value="${esc(r.name || '')}" placeholder="Room type"></td>
-    <td><input type="number" data-k="cap" min="1" max="12" value="${r.cap ?? 1}"></td><td><input type="number" data-k="wk" min="0" value="${+r.price_week ? r.price_week : ''}" placeholder="set"></td><td><input type="number" data-k="rooms" min="0" value="${r.rooms ?? 0}"></td><td><input class="tg" type="checkbox" data-k="active" ${r.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
-  paint(head('Admin Setup', 'Prices and rooms used for quotations, room availability and new invoices. Invoices already issued keep their old prices.', '<button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (for testing)</button><button class="b p big" type="button" id="suSave">Save setup</button>') + `
-  <div class="stack-y setup">
-    <section class="card"><div class="ch"><h2>Courses · price per week (USD)</h2><button class="b" type="button" id="addC">${ic('plus', '')}Add course</button></div>
-      <div class="tw"><table class="t" id="tc"><thead><tr><th>Course</th><th>$ / week</th><th>On</th></tr></thead><tbody>${d.courses.map(crow).join('')}</tbody></table></div></section>
-    <section class="card"><div class="ch"><h2>Room types · per campus</h2><button class="b" type="button" id="addR">${ic('plus', '')}Add room type</button></div>
-      <div class="tw"><table class="t" id="tr"><thead><tr><th>Campus</th><th>Building</th><th>Room type</th><th>Beds per room</th><th>$ / week</th><th>Number of rooms</th><th>On</th></tr></thead><tbody>${d.rooms.map(rrow).join('')}</tbody></table></div>
-      <p class="note">Open beds = rooms × beds per room − students already booked for those dates.</p></section>
-    <section class="card"><div class="ch"><h2>EduCare link</h2>${d.educare.on ? '<span class="st ok">Connected</span>' : '<span class="st off">Not connected</span>'}</div>
+  const tabs = [['rooms', 'Rooms'], ['courses', 'Courses'], ['fees', 'Fees & payment'], ['educare', 'EduCare link']];
+  paint(head('Admin Setup', 'Rooms, courses and prices for quotations, Room Check and new invoices. Changes save by themselves.', '<span class="saved" id="saveSt">All changes saved ✓</span>') + `
+    <div class="tool"><div class="seg" id="stab">${tabs.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${SET_TAB === k}">${esc(t)}</button>`).join('')}</div></div>
+    <div id="spane"></div>`);
+  /* ---- saving: one item at a time, half a second after the last change ---- */
+  const st = $('#saveSt'), timers = {};
+  let pending = 0, refreshB = debounce(async () => { try { B = await api('me'); } catch (e) {} }, 800);
+  const status = (t, cls) => { st.textContent = t; st.className = 'saved ' + (cls || ''); };
+  const saveLater = (key, fn) => { clearTimeout(timers[key]); status('Saving…', 'busy'); timers[key] = setTimeout(async () => { pending++; try { await fn(); pending--; if (!pending) status('All changes saved ✓'); refreshB(); } catch (e) { pending--; status('Not saved – ' + e.message, 'err'); toast(e.message); } }, 500); };
+  const pane = () => ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB]();
+  $('#stab').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_TAB = b.dataset.v; $$('#stab button').forEach(x => x.setAttribute('aria-pressed', x === b)); pane(); };
+
+  /* ---- Rooms: one campus at a time, a card per room type, grouped by building ---- */
+  function rooms() {
+    const list = d.rooms.filter(r => r.campus === SET_CAMP);
+    const groups = {}; list.forEach(r => (groups[r.building || ''] = groups[r.building || ''] || []).push(r));
+    const beds = list.filter(r => r.active != 0).reduce((a, r) => a + r.rooms * r.cap, 0), nRooms = list.filter(r => r.active != 0).reduce((a, r) => a + +r.rooms, 0);
+    const card = r => `<div class="rtc${r.active != 0 ? '' : ' off'}" data-id="${r.id}">
+      <div class="rth"><input class="rtn" type="text" data-f="name" value="${esc(r.name)}" aria-label="Room type name" maxlength="80"><label class="sw" title="On / Off"><input type="checkbox" data-f="active" ${r.active != 0 ? 'checked' : ''}><i></i></label></div>
+      <div class="rtr"><span>Rooms</span><div class="stp"><button type="button" data-step="rooms" data-d="-1" aria-label="Fewer rooms">−</button><input type="number" data-f="rooms" min="0" max="999" value="${r.rooms}"><button type="button" data-step="rooms" data-d="1" aria-label="More rooms">+</button></div></div>
+      <div class="rtr"><span>Beds per room</span><div class="stp"><button type="button" data-step="cap" data-d="-1" aria-label="Fewer beds">−</button><input type="number" data-f="cap" min="1" max="12" value="${r.cap}"><button type="button" data-step="cap" data-d="1" aria-label="More beds">+</button></div></div>
+      <div class="rtr"><span>Price / week</span><label class="usd">$<input type="number" data-f="wk" min="0" step="1" value="${+r.price_week || ''}" placeholder="0"></label></div>
+      <div class="rtf"><span data-total>${r.rooms * r.cap} beds</span><span><input type="text" data-f="building" value="${esc(r.building || '')}" placeholder="Building (optional)" aria-label="Building" class="rtbld"><button type="button" class="lnk rm" data-rm="${r.id}">Remove</button></span></div></div>`;
+    $('#spane').innerHTML = `<div class="tool"><div class="seg" id="scamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${SET_CAMP === c}">${c} Campus<em>${d.rooms.filter(r => r.campus === c).length}</em></button>`).join('')}</div>
+      <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button></div>
+      ${Object.entries(groups).map(([g, rs]) => `<h3 class="rtgh">${esc(g ? g.replace(/^EOP /, '') : 'Rooms')}</h3><div class="rtg">${rs.map(card).join('')}</div>`).join('') || '<p class="empty">No room types at this campus yet.</p>'}
+      <div class="rtg" style="margin-top:14px"><button type="button" class="rtc add" id="addRoom">＋ Add room type<small>at ${esc(SET_CAMP)} Campus</small></button></div>`;
+    $('#scamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_CAMP = b.dataset.v; rooms(); };
+    const readCard = el => { const r = d.rooms.find(x => x.id == el.dataset.id), v = k => $(`[data-f=${k}]`, el);
+      Object.assign(r, { name: v('name').value, building: v('building').value, rooms: Math.max(0, +v('rooms').value || 0), cap: Math.max(1, +v('cap').value || 1), price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0 });
+      $('[data-total]', el).textContent = r.rooms * r.cap + ' beds'; el.classList.toggle('off', !r.active); return r; };
+    const save = el => { const r = readCard(el); saveLater('r' + r.id, () => api('setup_item', { kind: 'room', id: r.id, campus: r.campus, building: r.building, name: r.name, cap: r.cap, rooms: r.rooms, wk: r.price_week, active: r.active })); };
+    const P = $('#spane');
+    P.oninput = e => { const el = e.target.closest('.rtc[data-id]'); if (el) save(el); };
+    P.onchange = e => { const el = e.target.closest('.rtc[data-id]'); if (el) { save(el); if (e.target.dataset.f === 'building') setTimeout(rooms, 700); } };
+    P.onclick = async e => {
+      const s = e.target.closest('[data-step]');
+      if (s) { const el = s.closest('.rtc'), i = $(`[data-f=${s.dataset.step}]`, el); i.value = Math.max(+i.min || 0, Math.min(+i.max || 999, (+i.value || 0) + +s.dataset.d)); save(el); return; }
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { if (!await confirmSheet('Remove this room type?', 'If students, quotes or holds already use it, switch it Off instead.', 'Remove')) return;
+        try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); refreshB(); } catch (er) { toast(er.message); } return; }
+      if (e.target.closest('#addRoom')) { const bld = Object.keys(groups).find(Boolean) || ''; const nr = { campus: SET_CAMP, building: bld, name: 'New room type', cap: 2, rooms: 0, price_week: 0, active: 1 };
+        try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message); } return; }
+      if (e.target.closest('#suSample')) { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
+        try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (er) { toast(er.message); } }
+    };
+  }
+
+  /* ---- Courses ---- */
+  function courses() {
+    $('#spane').innerHTML = `<section class="card"><div class="clist">${d.courses.map(c => `<div class="crow${c.active != 0 ? '' : ' off'}" data-id="${c.id}"><input type="text" data-f="name" value="${esc(c.name)}" aria-label="Course name" maxlength="120">
+      <label class="usd">$<input type="number" data-f="wk" min="0" value="${+c.price_week || ''}" placeholder="0" aria-label="Price per week"><small>/ week</small></label>
+      <label class="sw" title="On / Off"><input type="checkbox" data-f="active" ${c.active != 0 ? 'checked' : ''}><i></i></label><button type="button" class="lnk rm" data-rmc="${c.id}">Remove</button></div>`).join('')}</div>
+      <button type="button" class="b" id="addCourse" style="margin-top:12px">＋ Add course</button></section>`;
+    const P = $('#spane');
+    const save = el => { const c = d.courses.find(x => x.id == el.dataset.id), v = k => $(`[data-f=${k}]`, el);
+      Object.assign(c, { name: v('name').value, price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0 }); el.classList.toggle('off', !c.active);
+      saveLater('c' + c.id, () => api('setup_item', { kind: 'course', id: c.id, name: c.name, wk: c.price_week, active: c.active })); };
+    P.oninput = P.onchange = e => { const el = e.target.closest('.crow'); if (el) save(el); };
+    P.onclick = async e => {
+      const rm = e.target.closest('[data-rmc]');
+      if (rm) { if (!await confirmSheet('Remove this course?', 'If students or quotes already use it, switch it Off instead.', 'Remove')) return;
+        try { toast((await api('setup_remove', { kind: 'course', id: +rm.dataset.rmc })).msg); d.courses = d.courses.filter(c => c.id != rm.dataset.rmc); courses(); refreshB(); } catch (er) { toast(er.message); } return; }
+      if (e.target.closest('#addCourse')) { try { const r = await api('setup_item', { kind: 'course', name: 'New course', wk: 0, active: 1 }); d.courses.push({ id: r.id, name: 'New course', price_week: 0, active: 1 }); courses(); refreshB(); const inp = $(`.crow[data-id="${r.id}"] [data-f=name]`); inp.focus(); inp.select(); } catch (er) { toast(er.message); } }
+    };
+  }
+
+  /* ---- Fees & payment ---- */
+  function fees() {
+    $('#spane').innerHTML = `<section class="card"><div class="fg"><label class="f">Registration fee (USD, once per student)<label class="usd">$<input type="number" id="fee" min="0" value="${d.fee}"></label></label>
+      <label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label></div></section>`;
+    $('#fee').oninput = () => { d.fee = $('#fee').value; saveLater('fee', () => api('setup_setting', { k: 'reg_fee', v: d.fee })); };
+    $('#bank').oninput = () => { d.bank = $('#bank').value; saveLater('bank', () => api('setup_setting', { k: 'bank', v: d.bank })); };
+  }
+
+  /* ---- EduCare link ---- */
+  function educare() {
+    $('#spane').innerHTML = `<section class="card"><div class="ch"><h2>EduCare link</h2>${d.educare.on ? '<span class="st ok">Connected</span>' : '<span class="st off">Not connected</span>'}</div>
       <p class="note" style="margin-bottom:12px">EduCare's read-only API (see EDUCARE-API.md). Students then see their schedule, attendance, level, reports, exams and certificates, and agencies see their active students.</p>
       <div class="fg"><label class="f">EduCare API address<input type="text" id="eduUrl" value="${esc(d.educare.url)}" placeholder="https://becieducare.com/api/beciportal"></label>
       <label class="f">Secret key<input type="password" id="eduKey" placeholder="${d.educare.hasKey ? '•••••••• (saved – leave empty to keep)' : 'Paste the key from EduCare'}" autocomplete="off"></label></div>
       <div class="acts" style="margin-top:12px"><button class="b" type="button" id="eduSave">Save link</button><button class="b" type="button" id="eduTest">Test</button><button class="b p" type="button" id="eduSync">Sync agencies &amp; active students now</button>
-      <span class="note">${d.educare.synced ? 'Last sync: ' + esc(d.educare.synced) : 'Not synced yet'}</span></div></section>
-    <section class="card"><h2>Fees &amp; payment details</h2><div class="fg"><label class="f">Registration fee (USD, once per student)<input type="number" id="fee" min="0" value="${d.fee}"></label>
-      <label class="f">Bank details printed on every invoice<textarea id="bank" rows="5">${esc(d.bank)}</textarea></label></div></section></div>`);
-  const eduBtn = (id, fn) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { toast((await fn()).msg); } catch (e) { toast(e.message); } b.disabled = false; };
-  eduBtn('#eduSave', async () => { const r = await api('educare_save', { url: $('#eduUrl').value, key: $('#eduKey').value }); setTimeout(() => SCREENS.setup(), 400); return r; });
-  eduBtn('#eduTest', () => api('educare_test'));
-  eduBtn('#eduSync', async () => { const r = await api('educare_sync'); setTimeout(() => SCREENS.setup(), 400); return r; });
-  $('#suSample').onclick = async () => { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay as they are. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
-    try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (e) { toast(e.message); } };
-  $('#addC').onclick = () => $('#tc tbody').insertAdjacentHTML('beforeend', crow({ active: 1 }));
-  $('#addR').onclick = () => $('#tr tbody').insertAdjacentHTML('beforeend', rrow({ active: 1, cap: 2, rooms: 0 }));
-  $('#suSave').onclick = async () => {
-    const rd = (tr, ks) => Object.fromEntries(ks.map(k => { const i = $(`[data-k=${k}]`, tr); return [k, i.type === 'checkbox' ? i.checked : i.value]; }));
-    const courses = $$('#tc tbody tr').map(tr => ({ id: tr.dataset.id || 0, ...rd(tr, ['name', 'wk', 'active']) }));
-    const rooms = $$('#tr tbody tr').map(tr => ({ id: tr.dataset.id || 0, ...rd(tr, ['campus', 'building', 'name', 'cap', 'wk', 'rooms', 'active']) }));
-    try { const r = await api('setup_save', { courses, rooms, fee: $('#fee').value, bank: $('#bank').value }); toast(r.msg); B = await api('me'); SCREENS.setup(); } catch (e) { toast(e.message); }
-  };
+      <span class="note">${d.educare.synced ? 'Last sync: ' + esc(d.educare.synced) : 'Not synced yet'}</span></div></section>`;
+    const btn = (id, fn) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { toast((await fn()).msg); } catch (e) { toast(e.message); } b.disabled = false; };
+    btn('#eduSave', async () => { const r = await api('educare_save', { url: $('#eduUrl').value, key: $('#eduKey').value }); setTimeout(() => SCREENS.setup(), 400); return r; });
+    btn('#eduTest', () => api('educare_test'));
+    btn('#eduSync', async () => { const r = await api('educare_sync'); setTimeout(() => SCREENS.setup(), 400); return r; });
+  }
+  pane();
 };
 
 /* ---------- Users & roles (Super Admin) ---------- */
