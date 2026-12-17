@@ -1110,7 +1110,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-17b';
+const WN_VER = '2026-12-17c';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1169,6 +1169,8 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-17', t: 'Remember me and automatic sign-out', p: 'Tick Remember me to stay signed in for 30 days on your own device. Without it you are signed out after 30 minutes without activity (with a warning first). My profile → Security can sign out your other devices.', ok: true },
+  { d: '2026-12-17', t: 'My profile', p: 'Photo, name, email, username, password and security – all on one page. Tap your photo at the top right.', ok: true },
   { d: '2026-12-17', t: 'New name: BECI Integrated System', p: 'One system for agencies, BECI staff and students.', ok: true },
   { d: '2026-12-17', t: 'Campus colours', p: 'EOP green, Sparta maroon and City navy everywhere: Room Check, lists, quotations and setup.', ok: true },
   { d: '2026-12-17', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
