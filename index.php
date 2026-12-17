@@ -105,7 +105,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <div class="mainc">
   <header class="top">
     <button type="button" class="ib hamb" id="hamb" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
-    <a class="ttl" href="#home"><span class="ttlb">BECI&nbsp;</span>Integrated System</a><span class="beta" title="Early version for testing">Beta</span>
+    <a class="ttl" href="#home"><span class="ttlb">BECI</span>Integrated System</a><span class="beta" title="Early version for testing">Beta</span>
     <span class="sp"></span>
     <div class="thm" id="thm" role="group" aria-label="Light or dark mode"></div>
     <div class="bellw"><button type="button" class="ib" id="bellBtn" aria-label="To-do and alerts" aria-expanded="false" aria-controls="bellP"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/></svg><i class="bdot" id="bellDot" hidden></i></button>

@@ -710,7 +710,7 @@ SCREENS.setup = async () => {
       <div class="rtr"><span>Price / week</span><label class="usd">$<input type="number" data-f="wk" min="0" step="1" value="${+r.price_week || ''}" placeholder="0"></label></div>
       <div class="rtf"><span data-total>${r.rooms * r.cap} beds</span><span><input type="text" data-f="building" value="${esc(r.building || '')}" placeholder="Building (optional)" aria-label="Building" class="rtbld"><button type="button" class="lnk rm" data-rm="${r.id}">Remove</button></span></div></div>`;
     $('#spane').innerHTML = `<div class="tool"><div class="seg" id="scamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${SET_CAMP === c}">${c} Campus<em>${d.rooms.filter(r => r.campus === c).length}</em></button>`).join('')}</div>
-      <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button><button class="b p" type="button" id="suDemo">🧪 Demo data</button></div>
+      <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="tbtns"><button class="b p" type="button" id="suDemo">🧪 Demo data</button><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices</button></span></div>
       ${Object.entries(groups).map(([g, rs]) => `<h3 class="rtgh">${esc(g ? g.replace(/^EOP /, '') : 'Rooms')}</h3><div class="rtg">${rs.map(card).join('')}</div>`).join('') || '<p class="empty">No room types at this campus yet.</p>'}
       <div class="rtg" style="margin-top:14px"><button type="button" class="rtc add" id="addRoom">＋ Add room type<small>at ${esc(SET_CAMP)} Campus</small></button></div>`;
     $('#spane').className = 'cz cz-' + SET_CAMP;
@@ -1081,9 +1081,12 @@ SCREENS.guide = async () => {
     <div class="tool"><div class="seg" id="gtab">${[['tut', 'Tutorials'], ['new', 'What\'s new'], ['access', 'My access']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${G_TAB === k}">${t}${k === 'new' ? `<em>${N.length}</em>` : ''}</button>`).join('')}</div></div>
     <div id="gout"></div>`);
   const draw = () => {
-    if (G_TAB === 'tut') $('#gout').innerHTML = `<div class="gtl">${T.map((x, i) => `<details class="gt card" ${i === 0 ? 'open' : ''} style="animation-delay:${i * 50}ms"><summary><span class="gti">${ic(x.ic, '')}</span><span><b>${esc(x.t)}</b><small>${esc(x.sub)} · ${x.steps.length} steps</small></span><i class="chev" aria-hidden="true">›</i></summary>
+    if (G_TAB === 'tut') $('#gout').innerHTML = `<div class="gtl">${T.map((x, i) => `<details class="gt card" name="gtut" ${i === 0 ? 'open' : ''} style="animation-delay:${i * 50}ms"><summary><span class="gti">${ic(x.ic, '')}</span><span><b>${esc(x.t)}</b><small>${esc(x.sub)} · ${x.steps.length} steps</small></span><i class="chev" aria-hidden="true">›</i></summary>
       <ol class="gsteps">${x.steps.map(([h, b]) => `<li><b>${esc(h)}</b><p>${b}</p></li>`).join('')}</ol>
       ${x.go && has(x.go) ? `<div class="acts"><button class="b p" type="button" data-show="${x.id}">Show me ›</button></div>` : ''}</details>`).join('')}</div>`;
+    if (G_TAB === 'tut') $$('#gout details.gt').forEach(d => d.addEventListener('toggle', () => { if (!d.open) return;
+      $$('#gout details.gt').forEach(o => { if (o !== d && o.open) o.open = false; });
+      setTimeout(() => { const r = d.getBoundingClientRect(); if (r.top < 70 || r.top > innerHeight * .6) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }));
     if (G_TAB === 'new') { const by = {}; N.forEach(n => (by[n.d] = by[n.d] || []).push(n));
       $('#gout').innerHTML = Object.entries(by).map(([d, L]) => `<section class="card gnew"><h2>${fd(d)}</h2>${L.map(n => `<div class="gn"><span class="gnd" aria-hidden="true">✦</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></div>`).join('')}</section>`).join('') || '<p class="empty">Nothing new for your account.</p>'; }
     if (G_TAB === 'access') $('#gout').innerHTML = `<section class="card"><div class="acts"><span class="mbav sm">${$('#mbFab .mbav')?.innerHTML || ''}</span><p style="margin:0">You are signed in as <b>${esc($('#accRole').textContent)}</b>.</p></div>

@@ -738,3 +738,16 @@ tr.rw[data-c] td:first-child{box-shadow:inset 4px 0 0 var(--cc)}
 .uacts{min-width:200px}.uacts .b{padding:6px 12px;font-size:13px;margin:2px 0}
 @media (max-width:480px){.ttl .ttlb{display:none}.ttl{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:15px}}
 .ttl .ttlb{opacity:1;font-weight:800;font-size:inherit}
+/* room cards never wider than their column */
+.rtg{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.rtc{min-width:0}
+.rth .rtn{flex:1;min-width:0;width:auto}
+.rtf>span:last-child{flex:1;min-width:0;justify-content:flex-end}
+.rtf .rtbld{flex:1;min-width:0;width:auto!important;max-width:170px}
+.rtf .rm{flex:none}
+/* Admin Setup toolbar: buttons stay together on the right */
+#spane>.tool{flex-wrap:wrap;row-gap:10px}
+.ttl{gap:0}.ttl .ttlb{margin-inline-end:.28em}
+.rtc{grid-template-columns:minmax(0,1fr)}.rth .rtn{width:0}
+.tbtns{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+#gout details.gt{scroll-margin-top:80px}
