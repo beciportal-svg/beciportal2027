@@ -10,7 +10,7 @@ header('Cache-Control: no-store');
 $args = $_GET; unset($args['s']);
 $signed = isset($_GET['s']) && hash_equals(quote_sig($args), (string)$_GET['s']);
 $m = me();
-if (!$signed && (!$m || $m['role'] === 'student')) { header('Location: ./'); exit; }
+if (!$signed && (!$m || $m['role'] === 'student' || !in_array('quote', my_pages($m), true))) { header('Location: ./'); exit; }
 $q = quote_build($_GET, $signed ? null : $m);
 if (is_string($q)) { http_response_code(404); exit(h($q)); }
 ?><!DOCTYPE html>

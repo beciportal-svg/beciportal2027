@@ -147,14 +147,48 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 4) return;
+    if ($ver >= 6) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     if ($ver < 2) db()->exec("CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL, beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t");
     if ($ver < 3) { add_username(db(), $sqlite); }
     if ($ver < 4) add_campus(db(), $sqlite);
-    setting_set('schema', '4');
+    if ($ver < 5) add_country(db(), $sqlite);
+    if ($ver < 6) add_col(db(), $sqlite, 'users', 'pages', 'VARCHAR(300) NULL');
+    setting_set('schema', '6');
+}
+function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
+    $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
+                   : (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = '$t' AND column_name = '$c'")->fetchColumn();
+    if (!$has) $pdo->exec("ALTER TABLE $t ADD COLUMN $c $type");
+}
+/* Pages each role can have. The Super Admin can switch pages off (or back on) for one account; Dashboard is always on. */
+const PAGES = ['approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
+const ROLE_PAGES = [
+    'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users'],
+    'sales' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'director' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'marketing' => ['approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
+    'agent' => ['quote', 'rooms', 'register', 'students', 'invoices'],
+    'student' => [],
+];
+function my_pages(?array $m = null): array {
+    $m = $m ?? me(); if (!$m) return [];
+    $all = ROLE_PAGES[$m['role']] ?? [];
+    if ($m['role'] === 'super' || $m['role'] === 'student' || ($m['pages'] ?? null) === null || $m['pages'] === '') return $all;
+    return array_values(array_intersect($all, explode(',', (string)$m['pages'])));
+}
+/* v5: Sales managers look after one or more countries (e.g. "Korea, Japan") */
+function add_country(PDO $pdo, bool $sqlite): void {
+    $has = $sqlite ? (bool)array_filter($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), fn($c) => $c['name'] === 'country')
+                   : (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'country'")->fetchColumn();
+    if (!$has) $pdo->exec('ALTER TABLE users ADD COLUMN country VARCHAR(200) NULL');
+}
+function clean_countries(string $s): string {
+    $out = [];
+    foreach (preg_split('/[,;\/]+/', $s) as $c) { $c = trim(preg_replace('/\s+/', ' ', $c)); if ($c !== '') $out[mb_strtolower($c)] = mb_convert_case(mb_substr($c, 0, 40), MB_CASE_TITLE); }
+    return implode(', ', array_slice(array_values($out), 0, 8));
 }
 /* v4: Campus Director accounts belong to one campus */
 function add_campus(PDO $pdo, bool $sqlite): void {

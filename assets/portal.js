@@ -87,15 +87,17 @@ const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidd
 const NAMES = { schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
+const MYC = () => (ME && ME.countries) || [];
+const inMyC = c => MYC().some(x => x.toLowerCase() === String(c || '').toLowerCase());
 const ACTS = () => ['super', 'sales', 'director'].includes(ROLE);
 const MENU = {
   agent: ['home', 'quote', 'rooms', 'register', 'students', 'invoices'],
-  sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote'],
-  director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote'],
-  marketing: ['home', 'students', 'agencies', 'rooms', 'quote', 'invoices'],
+  sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
+  director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
+  marketing: ['home', 'approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
   super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
-const TABS = { student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'students', 'agencies', 'rooms', 'quote'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
+const TABS = { student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
 /* the address bar always shows just beciportal.com – the open page lives in history state (back/forward work) and survives a reload */
 let NAVV = (() => { const h = location.hash.slice(1); if (h) return h; try { return sessionStorage.getItem('bp_view') || 'home'; } catch (e) { return 'home'; } })();
@@ -106,12 +108,13 @@ const navQ = () => NAVV.split('?')[1];
 async function start() {
   try { B = await api('me'); } catch (e) { view.innerHTML = `<div class="card"><h2>Could not load beciportal</h2><p class="note">${esc(e.message)}</p><button class="b p" onclick="location.reload()">Try again</button></div>`; return; }
   ME = B.me; ROLE = ME.role;
-  document.body.classList.toggle('ro-ag', ['director', 'marketing'].includes(ROLE));
+  if (ROLE !== 'student' && Array.isArray(ME.pages)) { const ok = k => k === 'home' || ME.pages.includes(k); MENU[ROLE] = MENU[ROLE].filter(ok); TABS[ROLE] = (TABS[ROLE] || []).filter(ok); }
+  document.body.classList.toggle('ro-ag', ROLE === 'director'); document.body.classList.toggle('ro-ag2', ROLE === 'marketing');
   const ini = ME.name.trim().charAt(0).toUpperCase() || '?';
   $('#accAv').textContent = $('#accAv2').textContent = ini;
   $('#meChip').textContent = ME.name.split(' ')[0];
   $('#accName').textContent = ME.name;
-  $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ROLE === 'student' ? 'Student · BECI' : ROLE === 'director' ? 'Campus Director · ' + (ME.campus || '') : ME.roleName;
+  $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ROLE === 'student' ? 'Student · BECI' : ROLE === 'director' ? 'Campus Director · ' + (ME.campus || '') : ROLE === 'sales' && MYC().length ? 'Sales manager · ' + MYC().join(', ') : ME.roleName;
   $('#meChip').textContent = ROLE === 'agent' ? (ME.agency || ME.name) : ME.name;
   if (B.support) $('#supLink').href = 'mailto:' + B.support;
   if (ROLE === 'student') $('#accM [data-go=un]').hidden = true;
@@ -154,7 +157,7 @@ async function refreshCounts() {
 }
 function route() {
   let k = NAVV.split('?')[0];
-  if (!MENU[ROLE].includes(k) && !(k === 'register' && ['super', 'sales', 'director'].includes(ROLE))) k = 'home';
+  if (!MENU[ROLE].includes(k) && !(k === 'register' && ['super', 'sales', 'director'].includes(ROLE) && (ME.pages || []).includes('register'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -217,7 +220,7 @@ SCREENS.home = async () => {
   const who = ROLE === 'agent' ? ME.agency : ME.name.split(' ')[0];
   const qa = ROLE === 'agent'
     ? [['quote', 'Get a Quotation', 'Tuition & fees', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#7b4fd6'], ['register', 'Student Registration', 'Register a student', '#00873F'], ['students', 'Student List', 'All my students', '#e8762c'], ['invoices', 'Invoices', 'View & print', '#c2410c']]
-    : ROLE === 'marketing' ? [['students', 'Student List', 'All campuses', '#00873F'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#e8762c'], ['invoices', 'Invoices', 'Overview', '#1f6fd6']]
+    : ROLE === 'marketing' ? [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Student List', 'All campuses', '#00873F'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#e8762c'], ['invoices', 'Invoices', 'Overview', '#1f6fd6']]
     : ROLE === 'director' ? [['approvals', 'Approvals', `${s.pending} waiting`, '#e8762c'], ['students', 'Student List', 'All campuses', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#7b4fd6']]
     : [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Student List', 'All agencies', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490']].concat(ROLE === 'super' ? [['setup', 'Admin Setup', 'Prices & rooms', '#475569']] : []);
   const parts = [['confirmed', 'Confirmed', '#00873F'], ['pending', 'Pending approval', '#f0a030'], ['enrolled', 'From EduCare', '#3d8bfd'], ['rejected', 'Rejected', '#e5484d']];
@@ -226,7 +229,7 @@ SCREENS.home = async () => {
   const T = todos(d), tn = T.reduce((a, t) => a + (t.n ? 1 : 0), 0);
   paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Welcome, ${esc(who)}! 👋</h1><p>Welcome to the BECI Integrated System.</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>
     <h2 class="sect">Quick Actions</h2>
-    <div class="qa">${qa.map(([v, t, sub, c]) => `<a href="#${v}" style="--c:${c}">${ic(v, '')}<b>${esc(t)}</b><small>${esc(sub)}<span aria-hidden="true">›</span></small></a>`).join('')}</div>
+    <div class="qa">${qa.filter(([v]) => MENU[ROLE].includes(v)).map(([v, t, sub, c]) => `<a href="#${v}" style="--c:${c}">${ic(v, '')}<b>${esc(t)}</b><small>${esc(sub)}<span aria-hidden="true">›</span></small></a>`).join('')}</div>
     <div class="dg3">
       <section class="card"><div class="ch"><h2>Task Overview</h2><a href="#students">View all ›</a></div>
         <div class="donut"><div class="ring" style="background:conic-gradient(${stops})"><div><span><small>Total students</small><b>${tot}</b></span></div></div>
@@ -493,15 +496,18 @@ SCREENS.register = async () => {
 };
 
 /* ---------- Students ---------- */
-const SF = { q: '', status: '', campus: '', agency: '', soon: false };
+const SF = { q: '', status: '', campus: '', agency: '', country: null, soon: false };
 SCREENS.students = async () => {
   const hq = navQ();
   if (hq) { SF.status = ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'].includes(hq) ? hq : ''; SF.soon = hq === 'soon'; if (hq === 'soon') SF.status = 'confirmed'; }
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
+  if (SF.country === null) SF.country = MYC().join(',');
+  const ctry = [...new Set(AGS ? AGS.map(a => a.country).filter(Boolean) : [])].sort();
   paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', ROLE === 'agent' ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="sq" placeholder="Search name or reg. no." value="${esc(SF.q)}"></label>
     <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare active'], ['finished', 'Finished']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
     <select id="scamp" aria-label="Campus">${opts([['', 'All campuses'], ...B.campuses.map(c => [c, c])], SF.campus)}</select>
+    ${ROLE !== 'agent' ? `<select id="sctry" aria-label="Country">${opts([['', 'All countries'], ...(MYC().length ? [[MYC().join(','), 'My countries · ' + MYC().join(', ')]] : []), ...ctry.map(c => [c, c])], SF.country)}</select>` : ''}
     ${ROLE !== 'agent' ? `<select id="sag" aria-label="Agency">${opts([['', 'All agencies'], ...AGS.map(a => [a.id, a.name])], SF.agency)}</select>` : ''}</div>
   ${SF.soon ? '<p class="note" style="margin:-6px 0 12px">Showing confirmed students arriving in the next 30 days. <button class="lnk" id="clrSoon">Show all</button></p>' : ''}
   <section class="card"><div id="sout"><div class="sk"></div></div></section>`);
@@ -517,6 +523,7 @@ SCREENS.students = async () => {
   $('#sseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SF.status = b.dataset.v; SF.soon = false; $$('#sseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); });
   $('#scamp').addEventListener('change', e => { SF.campus = e.target.value; load(); });
   $('#sag')?.addEventListener('change', e => { SF.agency = e.target.value; load(); });
+  $('#sctry')?.addEventListener('change', e => { SF.country = e.target.value; load(); });
   $('#clrSoon')?.addEventListener('click', () => { SF.soon = false; SF.status = ''; navTo('students', true); });
   load();
 };
@@ -526,7 +533,7 @@ async function studentSheet(id) {
   sheet('Student', '<div class="sk"></div>');
   let s;
   try { s = (await api('student', { id })).s; } catch (e) { sheet('Student', `<p class="note">${esc(e.message)}</p>`); return; }
-  const staff = ACTS(), edu = s.source === 'educare';
+  const staff = ACTS() || ROLE === 'marketing', edu = s.source === 'educare';
   const kv = [['Reg. no.', s.no || '—'], ['Agency', s.agency], ...(edu ? [] : [['Gender', s.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fd(s.dob)], ['Nationality', s.nationality], ['Passport no.', s.passport],
     ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
   const body = `<div class="acts" style="justify-content:space-between"><div><h2 style="margin:0;font-size:22px">${esc(s.name)}</h2>${edu ? '<p class="note">Added from EduCare</p>' : ''}</div>${pill(s.status)}</div>
@@ -582,10 +589,15 @@ SCREENS.invoices = async () => {
 };
 
 /* ---------- Approvals (staff) ---------- */
+let APC = null;
 SCREENS.approvals = async () => {
   const [{ list }, ag] = await Promise.all([api('students', { status: 'pending' }), api('agencies')]);
-  const pa = ROLE === 'director' ? [] : ag.list.filter(a => a.status === 'pending');
+  if (APC === null) APC = MYC().length > 0;
+  const mine = x => !APC || inMyC(x);
+  const allPending = list.length; list.splice(0, list.length, ...list.filter(x => mine(x.country)));
+  const pa = ROLE === 'director' ? [] : ag.list.filter(a => a.status === 'pending' && mine(a.country));
   paint(head('Approvals', 'Approve a registration to confirm the student, hold the bed and issue the invoice. Reject to free the bed and tell the agency why.') + `
+  ${MYC().length ? `<div class="tool"><div class="seg" id="apc"><button type="button" data-v="1" aria-pressed="${APC}">My countries · ${esc(MYC().join(', '))}</button><button type="button" data-v="0" aria-pressed="${!APC}">All countries</button></div>${APC && allPending > list.length ? `<span class="note">${allPending - list.length} more in other countries</span>` : ''}</div>` : ''}
   <section class="card"><div class="ch"><h2>Registrations to review</h2><span class="note">${list.length} waiting</span></div><div id="aout">${list.length ? '<div class="sk"></div>' : '<p class="empty">Nothing waiting. All caught up ✓</p>'}</div></section>
   <section class="card" style="margin-top:18px"${ROLE === 'director' ? ' hidden' : ''}><div class="ch"><h2>New agency requests</h2><a href="#agencies">All agencies ›</a></div>
     ${pa.length ? pa.map(a => `<div class="nrow"><i>${ic('agencies', '')}</i><div style="flex:1"><b>${esc(a.name)}</b><small>${esc(a.country)} · ${esc(a.contact || '')} · ${esc(a.email)}${a.phone ? ' · ' + esc(a.phone) : ''} · asked ${fds(a.created_at)}</small>
@@ -597,6 +609,7 @@ SCREENS.approvals = async () => {
         <td class="nw m2">${!ME.campus || ME.campus === s.campus ? `<button class="b p" type="button" data-apr="${s.id}">Approve</button>` : `<span class="note">${esc(s.campus)} decides</span>`} <button class="b" type="button" data-stu-open="${s.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`;
   }
   view.querySelector('.vin').addEventListener('click', async e => {
+    const pc = e.target.closest('#apc button'); if (pc) { APC = pc.dataset.v === '1'; return SCREENS.approvals(); }
     const a = e.target.closest('[data-apr]'); if (a) { a.disabled = true; return decide(+a.dataset.apr, 'approve'); }
     const o = e.target.closest('[data-stu-open]'); if (o) return studentSheet(+o.dataset.stuOpen);
     const g = e.target.closest('[data-ag]'); if (g) { try { const r = await api('agency_decide', { id: +g.dataset.ag, do: g.dataset.do }); toast(r.msg); AGS = null; refreshCounts(); route(); } catch (er) { toast(er.message, 'err'); } }
@@ -604,16 +617,20 @@ SCREENS.approvals = async () => {
 };
 
 /* ---------- Agencies (staff) ---------- */
-let AF = { q: '', st: '' };
+let AF = { q: '', st: '', c: null };
 SCREENS.agencies = async () => {
   const hq = navQ(); if (hq) AF.st = hq;
   const { list } = await api('agencies');
+  if (AF.c === null) AF.c = MYC().join(',');
+  const ctry = [...new Set(list.map(a => a.country).filter(Boolean))].sort();
+  const cOk = a => !AF.c || AF.c.split(',').some(x => x.toLowerCase() === String(a.country || '').toLowerCase());
   paint(head('Agencies', 'Partner agencies and their students. Agencies from EduCare are added with "Import from EduCare".', `<div class="acts"><button class="b" type="button" id="imp">${ic('up', '')}Import from EduCare</button><button class="b p" type="button" id="addAg">${ic('plus', '')}Add agency</button></div>`) + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="aq" placeholder="Search agency or country" value="${esc(AF.q)}"></label>
+    <select id="actry" aria-label="Country">${opts([['', 'All countries'], ...(MYC().length ? [[MYC().join(','), 'My countries · ' + MYC().join(', ')]] : []), ...ctry.map(c => [c, c])], AF.c)}</select>
     <div class="seg" id="aseg">${[['', 'All'], ['pending', 'New requests'], ['approved', 'Approved'], ['off', 'Turned off']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${AF.st === v}">${t}<em>${v ? list.filter(a => a.status === v).length : list.length}</em></button>`).join('')}</div></div>
   <section class="card"><div id="agout"></div></section>`);
   const draw = () => {
-    const q = AF.q.toLowerCase(), L = list.filter(a => (!AF.st || a.status === AF.st) && (!q || (a.name + ' ' + a.country).toLowerCase().includes(q)));
+    const q = AF.q.toLowerCase(), L = list.filter(a => cOk(a) && (!AF.st || a.status === AF.st) && (!q || (a.name + ' ' + a.country).toLowerCase().includes(q)));
     $('#agout').innerHTML = L.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Agency</th><th>Country</th><th>Contact</th><th>Students</th><th>Status</th><th></th></tr></thead><tbody>
       ${L.map(a => `<tr><td><b>${esc(a.name)}</b><small>${a.source === 'educare' ? 'From EduCare' : 'Signed up on beciportal'}</small></td><td class="m2">${esc(a.country || '—')}</td><td class="m2">${esc(a.contact || '—')}${a.email ? `<small>${esc(a.email)}</small>` : ''}</td>
         <td class="m2"><button class="lnk" type="button" data-agst="${a.id}">${a.students} student${a.students == 1 ? '' : 's'}</button>${a.pending > 0 ? ` · <span class="st pending">${a.pending} pending</span>` : ''}</td><td class="mr">${pill(a.status)}</td>
@@ -621,6 +638,7 @@ SCREENS.agencies = async () => {
           : a.status === 'approved' ? `<button class="b" type="button" data-edit="${a.id}">Edit</button> <button class="b" type="button" data-ag="${a.id}" data-do="off">Turn off</button>` : `<button class="b" type="button" data-ag="${a.id}" data-do="approve">Turn on</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No agencies match.</p>';
   };
   $('#aq').addEventListener('input', debounce(() => { AF.q = $('#aq').value; draw(); }, 200));
+  $('#actry').addEventListener('change', e => { AF.c = e.target.value; draw(); });
   $('#aseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; AF.st = b.dataset.v; $$('#aseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   $('#agout').addEventListener('click', async e => {
     const g = e.target.closest('[data-ag]');
@@ -657,11 +675,14 @@ function confirmSheet(title, text, yes = 'Yes, continue') {
 }
 
 /* ---------- Admin setup (Super Admin) – everything saves by itself ---------- */
-let SET_TAB = 'rooms', SET_CAMP = 'EOP';
+let SET_TAB = 'rooms', SET_CAMP = 'EOP', SET_DIR_DONE = false;
 SCREENS.setup = async () => {
   const d = await api('setup');
-  const tabs = [['rooms', 'Rooms'], ['courses', 'Courses'], ['fees', 'Fees & payment'], ['educare', 'EduCare link']];
-  paint(head('Admin Setup', 'Rooms, courses and prices for quotations, Room Check and new invoices. Changes save by themselves.', '<span class="saved" id="saveSt">All changes saved ✓</span>') + `
+  const PM = ROLE !== 'super';   // managers: prices only
+  const tabs = PM ? [['rooms', 'Room prices'], ['courses', 'Course prices'], ['fees', 'Registration fee']] : [['rooms', 'Rooms'], ['courses', 'Courses'], ['fees', 'Fees & payment'], ['educare', 'EduCare link']];
+  if (PM && SET_TAB === 'educare') SET_TAB = 'rooms';
+  if (ROLE === 'director' && ME.campus && !SET_DIR_DONE) { SET_CAMP = ME.campus; SET_DIR_DONE = true; }
+  paint(head('Admin Setup', PM ? 'Set the prices used for quotations and new invoices. Changes save by themselves. Rooms, bank details and accounts are changed by the Super Admin.' : 'Rooms, courses and prices for quotations, Room Check and new invoices. Changes save by themselves.', '<span class="saved" id="saveSt">All changes saved ✓</span>') + `
     <div class="tool"><div class="seg" id="stab">${tabs.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${SET_TAB === k}">${esc(t)}</button>`).join('')}</div></div>
     <div id="spane"></div>`);
   /* ---- saving: one item at a time, half a second after the last change ---- */
@@ -669,7 +690,10 @@ SCREENS.setup = async () => {
   let pending = 0, refreshB = debounce(async () => { try { B = await api('me'); } catch (e) {} }, 800);
   const status = (t, cls) => { st.textContent = t; st.className = 'saved ' + (cls || ''); };
   const saveLater = (key, fn) => { clearTimeout(timers[key]); status('Saving…', 'busy'); timers[key] = setTimeout(async () => { pending++; try { await fn(); pending--; if (!pending) status('All changes saved ✓'); refreshB(); } catch (e) { pending--; status('Not saved – ' + e.message, 'err'); toast(e.message, 'err'); } }, 500); };
-  const pane = () => ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB]();
+  const lock = () => { const P = $('#spane'); P.classList.toggle('pricemode', PM); if (!PM) return;
+    $$('input,textarea,select', P).forEach(i => { const own = ROLE !== 'director' || !i.closest('.rtc') || SET_CAMP === ME.campus; i.disabled = !((i.dataset.f === 'wk' || i.id === 'fee') && own); });
+    if (ROLE === 'director' && SET_TAB === 'rooms' && SET_CAMP !== ME.campus) P.insertAdjacentHTML('afterbegin', `<div class="pmnote">🔒 You set room prices for ${esc(ME.campus)} Campus. Other campuses are shown for reference.</div>`); };
+  const pane = () => { ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB](); lock(); };
   $('#stab').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_TAB = b.dataset.v; $$('#stab button').forEach(x => x.setAttribute('aria-pressed', x === b)); pane(); };
 
   /* ---- Rooms: one campus at a time, a card per room type, grouped by building ---- */
@@ -687,22 +711,22 @@ SCREENS.setup = async () => {
       <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button></div>
       ${Object.entries(groups).map(([g, rs]) => `<h3 class="rtgh">${esc(g ? g.replace(/^EOP /, '') : 'Rooms')}</h3><div class="rtg">${rs.map(card).join('')}</div>`).join('') || '<p class="empty">No room types at this campus yet.</p>'}
       <div class="rtg" style="margin-top:14px"><button type="button" class="rtc add" id="addRoom">＋ Add room type<small>at ${esc(SET_CAMP)} Campus</small></button></div>`;
-    $('#scamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_CAMP = b.dataset.v; rooms(); };
+    $('#scamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_CAMP = b.dataset.v; rooms(); lock(); };
     const readCard = el => { const r = d.rooms.find(x => x.id == el.dataset.id), v = k => $(`[data-f=${k}]`, el);
       Object.assign(r, { name: v('name').value, building: v('building').value, rooms: Math.max(0, +v('rooms').value || 0), cap: Math.max(1, +v('cap').value || 1), price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0 });
       $('[data-total]', el).textContent = r.rooms * r.cap + ' beds'; el.classList.toggle('off', !r.active); return r; };
     const save = el => { const r = readCard(el); saveLater('r' + r.id, () => api('setup_item', { kind: 'room', id: r.id, campus: r.campus, building: r.building, name: r.name, cap: r.cap, rooms: r.rooms, wk: r.price_week, active: r.active })); };
     const P = $('#spane');
     P.oninput = e => { const el = e.target.closest('.rtc[data-id]'); if (el) save(el); };
-    P.onchange = e => { const el = e.target.closest('.rtc[data-id]'); if (el) { save(el); if (e.target.dataset.f === 'building') setTimeout(rooms, 700); } };
+    P.onchange = e => { const el = e.target.closest('.rtc[data-id]'); if (el) { save(el); if (e.target.dataset.f === 'building') setTimeout(() => { rooms(); lock(); }, 700); } };
     P.onclick = async e => {
       const s = e.target.closest('[data-step]');
       if (s) { const el = s.closest('.rtc'), i = $(`[data-f=${s.dataset.step}]`, el); i.value = Math.max(+i.min || 0, Math.min(+i.max || 999, (+i.value || 0) + +s.dataset.d)); save(el); return; }
       const rm = e.target.closest('[data-rm]');
       if (rm) { if (!await confirmSheet('Remove this room type?', 'If students, quotes or holds already use it, switch it Off instead.', 'Remove')) return;
-        try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); refreshB(); } catch (er) { toast(er.message, 'err'); } return; }
+        try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); lock(); refreshB(); } catch (er) { toast(er.message, 'err'); } return; }
       if (e.target.closest('#addRoom')) { const bld = Object.keys(groups).find(Boolean) || ''; const nr = { campus: SET_CAMP, building: bld, name: 'New room type', cap: 2, rooms: 0, price_week: 0, active: 1 };
-        try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message, 'err'); } return; }
+        try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); lock(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message, 'err'); } return; }
       if (e.target.closest('#suSample')) { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
         try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (er) { toast(er.message, 'err'); } }
     };
@@ -730,9 +754,9 @@ SCREENS.setup = async () => {
   /* ---- Fees & payment ---- */
   function fees() {
     $('#spane').innerHTML = `<section class="card"><div class="fg"><label class="f">Registration fee (USD, once per student)<label class="usd">$<input type="number" id="fee" min="0" value="${d.fee}"></label></label>
-      <label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label></div></section>`;
+      ${PM ? '' : `<label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label>`}</div></section>`;
     $('#fee').oninput = () => { d.fee = $('#fee').value; saveLater('fee', () => api('setup_setting', { k: 'reg_fee', v: d.fee })); };
-    $('#bank').oninput = () => { d.bank = $('#bank').value; saveLater('bank', () => api('setup_setting', { k: 'bank', v: d.bank })); };
+    if ($('#bank')) $('#bank').oninput = () => { d.bank = $('#bank').value; saveLater('bank', () => api('setup_setting', { k: 'bank', v: d.bank })); };
   }
 
   /* ---- EduCare link ---- */
@@ -758,22 +782,22 @@ SCREENS.users = async () => {
   paint(head('Users & Roles', 'Six kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
   <div class="g4" style="margin-bottom:18px">
     <div class="card"><h2>${role('super')}</h2><p class="note">Everything: admin setup (prices, rooms), users &amp; roles, approvals, all students and invoices.</p></div>
-    <div class="card"><h2>${role('sales')}</h2><p class="note">Approves agencies and registrations, sees all students, follows invoices and payments, imports from EduCare.</p></div>
-    <div class="card"><h2>${role('marketing')}</h2><p class="note">Sees every campus to plan marketing: students, agencies, open rooms, quotations and invoices. Looks only – cannot approve or change anything.</p></div>
-    <div class="card"><h2>${role('director')}</h2><p class="note">Sees every campus. Approves and registers students, holds rooms and marks invoices paid for their own campus (EOP, Sparta or City).</p></div>
+    <div class="card"><h2>${role('sales')}</h2><p class="note">Approves agencies and registrations, follows invoices and payments, imports from EduCare. Can look after certain countries (e.g. Korea, Japan): their lists open with those countries first.</p></div>
+    <div class="card"><h2>${role('marketing')}</h2><p class="note">Sees every campus: students, agencies, open rooms, quotations and invoices. Approves registrations and new agencies, and sets prices.</p></div>
+    <div class="card"><h2>${role('director')}</h2><p class="note">Sees every campus. Approves and registers students, holds rooms, marks invoices paid and sets room prices for their own campus (EOP, Sparta or City).</p></div>
     <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div>
     <div class="card"><h2>${role('student')}</h2><p class="note">Signs in with their EduCare account. Sees only their own schedule, attendance, level, reports, exams and certificates.</p></div></div>
-  <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / campus</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
-    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.role === 'director' && u.campus ? u.campus + ' Campus' : '') || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
+  <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / campus / country</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
+    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.role === 'director' && u.campus ? u.campus + ' Campus' : '') || (u.role === 'sales' ? (u.country || 'All countries') : '') || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}${u.role === 'sales' ? ` <button class="lnk" type="button" data-ctry="${u.id}">Change</button>` : ''}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td class="mr">${u.active == 1 ? (u.must_change == 1 ? '<span class="st pending">Temp password</span>' : '<span class="st ok">On</span>') : '<span class="st off">Off</span>'}</td>
-      <td class="nw m2">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button> <button class="b d" type="button" data-del="${u.id}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
+      <td class="nw m2">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button> ${u.role !== 'super' && u.role !== 'student' ? `<button class="b" type="button" data-acc="${u.id}">Access${u.pages ? ' ·' + u.pages.split(',').length : ''}</button> ` : ''}<button class="b d" type="button" data-del="${u.id}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
   const tempSheet = (name, un, t) => {
     const site = location.origin + '/';
     const msg = `Hi ${name}! Here is your BECI Integrated System account.\n\nWebsite: ${site}\nUsername: ${un}\nPassword: ${t}\n\nPlease change your password after you sign in.`;
     const el = sheet('Account ready ✓', `<p style="margin:0">Send these to <b>${esc(name)}</b>. The password is shown only once.</p>
-      <div class="cred"><div class="crow"><span>Website</span><b>${esc(site)}</b><button type="button" class="cpy" data-c="${esc(site)}">Copy</button></div>
-      <div class="crow"><span>Username</span><b>${esc(un)}</b><button type="button" class="cpy" data-c="${esc(un)}">Copy</button></div>
-      <div class="crow"><span>Password</span><b class="mono">${esc(t)}</b><button type="button" class="cpy" data-c="${esc(t)}">Copy</button></div></div>`,
+      <div class="cred"><div class="credr"><span>Website</span><b>${esc(site)}</b><button type="button" class="cpy" data-c="${esc(site)}">Copy</button></div>
+      <div class="credr"><span>Username</span><b>${esc(un)}</b><button type="button" class="cpy" data-c="${esc(un)}">Copy</button></div>
+      <div class="credr"><span>Password</span><b class="mono">${esc(t)}</b><button type="button" class="cpy" data-c="${esc(t)}">Copy</button></div></div>`,
       `<button class="b" type="button" data-close>Done</button><button class="b p" type="button" id="cpyAll">Copy all for sending</button>${navigator.share ? '<button class="b" type="button" id="shrAll">Share…</button>' : ''}`);
     const done = (b, txt) => { b.classList.add('ok'); const o = b.textContent; b.textContent = '✓ Copied'; setTimeout(() => { b.classList.remove('ok'); b.textContent = o; }, 1600); notify('Copied', txt, 'ok'); };
     $$('.cpy', el).forEach(b => b.onclick = async () => { if (await copyText(b.dataset.c)) done(b, b.previousElementSibling.previousElementSibling.textContent + ' copied'); });
@@ -784,15 +808,37 @@ SCREENS.users = async () => {
     const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Username (sign-in)<input type="text" name="username" required maxlength="40" autocapitalize="none" spellcheck="false" placeholder="e.g. mina.sales"></label>
       <label class="f"><span>Email <small>(optional)</small></span><input type="email" name="email"></label>
       <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['director', 'Campus Director (BECI)'], ['marketing', 'Marketing Manager (BECI)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
+      <label class="f" id="ctW" hidden><span>Countries <small>(optional, e.g. Korea, Japan)</small></span><input type="text" name="country" list="ctryL" placeholder="All countries" autocomplete="off"></label>
+      <datalist id="ctryL">${(d.countries || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <label class="f" id="caW" hidden>Campus<select name="campus">${opts([['', 'Choose the campus…'], ...B.campuses.map(c => [c, c + ' Campus'])], '')}</select></label>
       <label class="f" id="agW">Agency<select name="agency">${opts([['', 'Choose…'], ...d.agencies.map(a => [a.id, a.name])], '')}</select></label>
       <label class="f" id="eidW" hidden>EduCare student ID<input type="text" name="educare_id" placeholder="e.g. SB12-19166-26"></label></form>
       <p class="note">Students usually don't need this: once EduCare is linked they sign in with their EduCare account.</p><p class="note" id="ufm"></p>`,
       '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="ufGo">Add account</button>');
-    const f = $('#uf', el); f.role.onchange = () => { $('#agW', el).hidden = f.role.value !== 'agent'; $('#eidW', el).hidden = f.role.value !== 'student'; $('#caW', el).hidden = f.role.value !== 'director'; };
+    const f = $('#uf', el); f.role.onchange = () => { $('#agW', el).hidden = f.role.value !== 'agent'; $('#eidW', el).hidden = f.role.value !== 'student'; $('#caW', el).hidden = f.role.value !== 'director'; $('#ctW', el).hidden = f.role.value !== 'sales'; };
     $('#ufGo', el).onclick = async () => { try { const r = await api('user_add', Object.fromEntries(new FormData(f))); tempSheet(f.name.value, r.username || f.username.value.trim().toLowerCase(), r.temp); SCREENS.users(); } catch (e) { $('#ufm', el).textContent = e.message; } };
   };
   view.querySelector('.vin').addEventListener('click', async e => {
+    const ab = e.target.closest('[data-acc]');
+    if (ab) { const u = d.list.find(x => x.id == ab.dataset.acc); if (!u) return;
+      const all = d.rolePages[u.role] || [], on = u.pages ? u.pages.split(',') : all.slice();
+      const el = sheet('What ' + u.name + ' can see', `<p style="margin:0">Switch pages on or off for this account. The Dashboard is always on. They see the change the next time they open the system.</p>
+        <div class="pglist"><label class="pgi lock"><span>${ic('home', '')}Dashboard</span><span class="note">Always on</span></label>
+        ${all.map(k => `<label class="pgi"><span>${ic(k === 'register' ? 'plus' : k, '')}${esc(d.pageNames[k] || k)}</span><span class="sw"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}><i></i></span></label>`).join('')}</div>
+        <p class="note" style="margin-top:10px">Pages a ${esc(({ sales: 'Sales manager', director: 'Campus Director', marketing: 'Marketing Manager', agent: 'Agent' })[u.role] || '')} cannot have are not listed.</p>`,
+        '<button class="b" type="button" id="pgReset">Reset to role default</button><button class="b p" type="button" id="pgGo">Save</button>');
+      const send = async reset => { try { const x = await api('user_pages', { id: u.id, reset: reset ? 1 : 0, pages: $$('.pgi input:checked', el).map(i => i.value) }); closeSheet(); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message, 'err'); } };
+      $('#pgGo', el).onclick = () => send(false); $('#pgReset', el).onclick = () => send(true);
+      return; }
+    const cb = e.target.closest('[data-ctry]');
+    if (cb) { const u = d.list.find(x => x.id == cb.dataset.ctry); if (!u) return;
+      const el = sheet('Countries for ' + u.name, `<p style="margin:0">Their Student List, Agencies and Approvals open with these countries. They can still switch to all countries. Leave it empty for all countries.</p>
+        <label class="f" style="margin-top:12px">Countries<input type="text" id="ctIn" list="ctryL2" value="${esc(u.country || '')}" placeholder="e.g. Korea, Japan" autocomplete="off"></label><datalist id="ctryL2">${(d.countries || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+        <div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${(d.countries || []).map(c => `<button type="button" class="chipb" data-addc="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`,
+        '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="ctGo">Save</button>');
+      el.addEventListener('click', ev => { const c = ev.target.closest('[data-addc]'); if (!c) return; const inp = $('#ctIn', el); const cur = inp.value.split(',').map(x => x.trim()).filter(Boolean); if (!cur.some(x => x.toLowerCase() === c.dataset.addc.toLowerCase())) cur.push(c.dataset.addc); inp.value = cur.join(', '); });
+      $('#ctGo', el).onclick = async () => { try { const x = await api('user_country', { id: u.id, country: $('#ctIn', el).value }); closeSheet(); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message, 'err'); } };
+      return; }
     const r = e.target.closest('[data-reset]'); const t = e.target.closest('[data-tog]'); const x0 = e.target.closest('[data-del]');
     if (x0) { const u = d.list.find(x => x.id == x0.dataset.del); if (!u) return;
       if (!await confirmSheet('Delete ' + u.name + '\'s account?', 'They can no longer sign in, and this cannot be undone. Their students, quotations and invoices stay in the portal.' + (u.role === 'agent' ? ' The agency stays too.' : ''), 'Delete account')) return;
@@ -885,12 +931,12 @@ function pwSheet(forced) {
 function helpSheet() {
   const can = {
     agent: ['Get a quotation with the price worked out for you', 'Check open beds at EOP, City and Sparta', 'Register students and upload their passport and forms', 'See only your own agency\'s students (including EduCare ones)', 'Open and print invoices once BECI approves'],
-    sales: ['Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
+    sales: ['Set course and room prices and the registration fee', 'Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
     student: ['See your class schedule, teachers, rooms and books', 'See your attendance this week and since you started', 'See your English level', 'Open your reports, exams and certificates'],
-    marketing: ['See every campus\'s students and agencies', 'Check open rooms at EOP, City and Sparta', 'Make quotations (PDF or email)', 'Follow invoices'],
-    director: ['See every campus: students, agencies, rooms and invoices', 'Approve registrations for ' + (ME.campus || 'your') + ' Campus', 'Register students for your campus', 'Hold rooms for 24 hours at your campus', 'Follow and mark invoices paid for your campus', 'Make quotations (PDF or email)'],
+    marketing: ['Approve or reject registrations and new agencies', 'See every campus\'s students and agencies', 'Set prices in Admin Setup', 'Check open rooms at EOP, City and Sparta', 'Make quotations (PDF or email)', 'Follow invoices'],
+    director: ['See every campus: students, agencies, rooms and invoices', 'Set course prices and your campus\'s room prices', 'Approve registrations for ' + (ME.campus || 'your') + ' Campus', 'Register students for your campus', 'Hold rooms for 24 hours at your campus', 'Follow and mark invoices paid for your campus', 'Make quotations (PDF or email)'],
     super: ['Everything a Sales manager can do', 'Set course prices, room prices, registration fee and bank details', 'Set how many rooms each campus has', 'Add accounts, give new passwords, turn accounts off'] }[ROLE];
-  const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change prices and rooms', 'Add or remove accounts'], marketing: ['Approve registrations or agencies', 'Hold rooms, mark invoices paid, change prices or add accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change prices or add accounts'], super: [] }[ROLE];
+  const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
   sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ROLE === 'student' ? 'Student' : ME.roleName)}</b>.</p></div>
     <ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${cant.length ? `<b style="font-size:14px">Not with this account</b><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p class="note">Need help? Email ${esc(B.support || '')}</p>`, '<button class="b p" type="button" data-close>Got it</button>');

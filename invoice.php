@@ -5,7 +5,7 @@ if (!installed()) { header('Location: install.php'); exit; }
 boot_web();
 header('Cache-Control: no-store');
 $m = me();
-if (!$m || $m['role'] === 'student') { header('Location: ./'); exit; }
+if (!$m || $m['role'] === 'student' || !in_array('invoices', my_pages($m), true)) { header('Location: ./'); exit; }
 $i = one('SELECT i.*, s.name AS student, s.no AS sno, s.campus, s.start_date, s.end_date, a.name AS agency, a.email AS aemail, a.country FROM invoices i JOIN students s ON s.id = i.student_id JOIN agencies a ON a.id = i.agency_id WHERE i.id = ?', [(int)($_GET['id'] ?? 0)]);
 if (!$i || ($m['role'] === 'agent' && (int)$i['agency_id'] !== (int)$m['agency_id'])) { http_response_code(404); exit('Invoice not found.'); }
 $lines = json_decode($i['lines_json'], true) ?: [];

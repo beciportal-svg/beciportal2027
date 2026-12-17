@@ -39,7 +39,7 @@ function student_row(int $id, array $m): array {
 }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -49,6 +49,20 @@ function boot_data(array $m): array {
         'educare' => educare_on(),
     ];
 }
+
+/* page access set by the Super Admin: an action works only if the account has one of its pages */
+const ACTION_PAGES = [
+    'decide' => ['approvals', 'students'], 'agency_decide' => ['approvals', 'agencies'], 'agency_save' => ['agencies'], 'import_csv' => ['agencies'], 'csv_template' => ['agencies'],
+    'students' => ['students', 'approvals'], 'student' => ['students', 'approvals', 'invoices', 'rooms'], 'doc' => ['students', 'approvals'],
+    'invoices' => ['invoices'], 'invoice_paid' => ['invoices'],
+    'rooms' => ['rooms', 'register', 'quote'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
+    'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
+    'register' => ['register'],
+    'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'setup_save' => ['setup'],
+    'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
+    'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
+];
+if (isset(ACTION_PAGES[$a]) && ($mm = me()) && $mm['role'] !== 'student' && !array_intersect(ACTION_PAGES[$a], my_pages($mm))) fail('This page is switched off for your account. Ask the Super Admin.', 403);
 
 switch ($a) {
 
@@ -136,7 +150,7 @@ case 'home':
         'soon' => $cnt("AND s.status = 'confirmed' AND s.start_date BETWEEN ? AND ?", [today(), date('Y-m-d', strtotime('+30 days'))]),
         'unpaid' => (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
         'unpaidSum' => (float)val("SELECT COALESCE(SUM(total),0) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
-        'agenciesPending' => is_role('super', 'sales') ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
+        'agenciesPending' => is_role('super', 'sales', 'marketing') ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
         'holds' => is_staff() ? (ensure_schema() ?: (int)val("SELECT COUNT(*) FROM holds WHERE status = 'active' AND expires_at > ?", [now()])) : 0,
     ];
     $up = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
@@ -291,7 +305,8 @@ case 'register':
 case 'students':
     $m = need();
     [$w, $p] = scope($m);
-    $sql = "SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
+    $sql = "SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, a.country, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
+    if (is_staff() && ($cs = array_values(array_filter(array_map('trim', explode(',', str('country', 300))))))) { $sql .= ' AND LOWER(a.country) IN (' . implode(',', array_fill(0, count($cs), '?')) . ')'; foreach ($cs as $c) $p[] = mb_strtolower($c); }
     if (($t = str('q')) !== '') { $sql .= ' AND (s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($p, "%$t%", "%$t%", "%$t%"); }
     if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
     if (in_array($st = str('status'), ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'], true)) { $sql .= ' AND s.status = ?'; $p[] = $st; }
@@ -320,7 +335,7 @@ case 'doc':   // GET api.php?a=doc&id=… – opens a document for people allowe
     readfile($path); exit;
 
 case 'decide':   // approve or reject a registration
-    $m = need('super', 'sales', 'director');
+    $m = need('super', 'sales', 'director', 'marketing');
     $s = student_row(int_('id'), $m);
     if ($s['status'] !== 'pending') fail('This registration was already decided.');
     if (my_campus($m) && $s['campus'] !== my_campus($m)) fail('This student is at ' . $s['campus'] . ' Campus. Only that campus (or the Sales manager) can decide.');
@@ -361,7 +376,7 @@ case 'agencies':
         (SELECT COUNT(*) FROM users u WHERE u.agency_id = a.id) AS users, (SELECT u.name FROM users u WHERE u.agency_id = a.id ORDER BY u.id LIMIT 1) AS contact FROM agencies a ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name")]);
 
 case 'agency_decide':
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'marketing');
     $ag = one('SELECT * FROM agencies WHERE id = ?', [int_('id')]);
     if (!$ag) fail('Agency not found.', 404);
     $st = str('do') === 'approve' ? 'approved' : (str('do') === 'off' ? 'off' : 'rejected');
@@ -446,15 +461,24 @@ case 'educare_test':
 
 /* ---------------- admin setup (Super Admin) ---------------- */
 case 'setup':
-    need('super');
+    $m = need('super', 'sales', 'director', 'marketing');
+    if ($m['role'] !== 'super') out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => '', 'educare' => null]);
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
          'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
 /* Admin Setup saves one thing at a time (automatic saving in the app) */
 case 'setup_item':
-    need('super');
+    $m = need('super', 'sales', 'director', 'marketing');
     $id = int_('id'); $kind = str('kind');
+    if ($m['role'] !== 'super') {   // managers change prices only
+        $wk = max(0, (float)($IN['wk'] ?? 0));
+        if ($kind === 'course') { if (!one('SELECT id FROM courses WHERE id = ?', [$id])) fail('Course not found.', 404); q('UPDATE courses SET price_week = ? WHERE id = ?', [$wk, $id]); logit('price', "course #$id = $wk"); out(['id' => $id]); }
+        if ($kind === 'room') { $r = one('SELECT id, campus FROM room_types WHERE id = ?', [$id]); if (!$r) fail('Room type not found.', 404);
+            if (my_campus($m) && $r['campus'] !== my_campus($m)) fail('You set room prices for ' . my_campus($m) . ' Campus only.');
+            q('UPDATE room_types SET price_week = ? WHERE id = ?', [$wk, $id]); logit('price', "room #$id = $wk"); out(['id' => $id]); }
+        fail('Unknown item.');
+    }
     if ($kind === 'course') {
         $name = str('name', 120); $wk = max(0, (float)($IN['wk'] ?? 0)); $on = !empty($IN['active']) ? 1 : 0;
         if ($id) { if (!one('SELECT id FROM courses WHERE id = ?', [$id])) fail('Course not found.', 404); q('UPDATE courses SET name = ?, price_week = ?, active = ? WHERE id = ?', [$name !== '' ? $name : 'Course', $wk, $on, $id]); }
@@ -482,8 +506,9 @@ case 'setup_remove':
     q('DELETE FROM room_types WHERE id = ?', [$id]); logit('setup', "room type #$id removed"); out(['msg' => 'Room type removed']);
 
 case 'setup_setting':
-    need('super');
+    $m = need('super', 'sales', 'director', 'marketing');
     $k = str('k');
+    if ($m['role'] !== 'super' && $k !== 'reg_fee') fail('Your account cannot do this.', 403);
     if ($k === 'reg_fee') setting_set('reg_fee', max(0, (float)($IN['v'] ?? 0)));
     elseif ($k === 'bank') setting_set('bank', mb_substr((string)($IN['v'] ?? ''), 0, 1000));
     else fail('Unknown setting.');
@@ -528,8 +553,8 @@ case 'setup_save':
 case 'users':
     need('super');
     ensure_schema();
-    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
-         'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name")]);
+    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.country, u.pages, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
+         'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name"), 'rolePages' => ROLE_PAGES, 'pageNames' => PAGES, 'countries' => array_column(all("SELECT DISTINCT country FROM agencies WHERE country <> '' ORDER BY country"), 'country')]);
 
 case 'user_add':
     $m = need('super');
@@ -543,10 +568,11 @@ case 'user_add':
     if ($role === 'agent' && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) fail('Choose the agency for this agent.');
     $camp = $role === 'director' ? str('campus') : null;
     if ($role === 'director' && !in_array($camp, CAMPUSES, true)) fail('Choose the campus for this Campus Director.');
+    $ctry = $role === 'sales' ? (clean_countries(str('country', 300)) ?: null) : null;
     $eid = $role === 'student' ? str('educare_id', 60) : null;
     if ($role === 'student' && $eid === '') fail('Write the student ID from EduCare (e.g. SB12-19166-26).');
     $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
-    q('INSERT INTO users (name, username, email, role, agency_id, campus, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)', [str('name', 120), $un, $email, $role, $aid, $camp, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
+    q('INSERT INTO users (name, username, email, role, agency_id, campus, country, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)', [str('name', 120), $un, $email, $role, $aid, $camp, $ctry, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
     logit('user_add', "$un ($role)");
     out(['temp' => $tmp, 'username' => $un]);
 
@@ -566,6 +592,25 @@ case 'user_toggle':
     q('UPDATE users SET active = ?, v = v + 1 WHERE id = ?', [(int)$u['active'] ? 0 : 1, $u['id']]);
     logit('user_toggle', $u['email']);
     out(['msg' => $u['name'] . ((int)$u['active'] ? ' turned off' : ' turned on')]);
+
+case 'user_country':   // which countries a Sales manager looks after
+    need('super');
+    $u = one("SELECT * FROM users WHERE id = ? AND role = 'sales'", [int_('id')]); if (!$u) fail('Not found.', 404);
+    $c = clean_countries(str('country', 300));
+    q('UPDATE users SET country = ? WHERE id = ?', [$c ?: null, $u['id']]);
+    logit('user_country', ($u['username'] ?? $u['email']) . ': ' . ($c ?: 'all countries'));
+    out(['msg' => $u['name'] . ($c ? ' · ' . $c : ' · all countries'), 'country' => $c]);
+
+case 'user_pages':   // which pages one account can open ('' = everything its role has)
+    need('super');
+    $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
+    if (in_array($u['role'], ['super', 'student'], true)) fail('Super Admin and student accounts always have their full set of pages.');
+    $all = ROLE_PAGES[$u['role']] ?? [];
+    $want = array_values(array_intersect($all, array_map('strval', (array)($IN['pages'] ?? []))));
+    $val = empty($IN['reset']) && count($want) !== count($all) ? implode(',', $want) : null;
+    q('UPDATE users SET pages = ?, v = v WHERE id = ?', [$val, $u['id']]);
+    logit('user_pages', ($u['username'] ?? $u['email']) . ': ' . ($val ?? 'role default'));
+    out(['msg' => $u['name'] . ($val === null ? ' · all ' . ROLES[$u['role']] . ' pages' : ' · ' . count($want) . ' of ' . count($all) . ' pages')]);
 
 case 'user_delete':   // remove an account for good (their students, quotes and invoices stay)
     $m = need('super');
