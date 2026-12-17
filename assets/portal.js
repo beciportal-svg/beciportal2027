@@ -575,7 +575,7 @@ SCREENS.setup = async () => {
   const crow = c => `<tr data-id="${c.id || ''}"><td><input type="text" data-k="name" value="${esc(c.name || '')}" placeholder="Course name"></td><td><input type="number" data-k="wk" min="0" step="1" value="${c.price_week ?? ''}"></td><td><input class="tg" type="checkbox" data-k="active" ${c.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
   const rrow = r => `<tr data-id="${r.id || ''}"><td><select data-k="campus">${opts(B.campuses.map(c => [c, c]), r.campus || 'EOP')}</select></td><td><input type="text" data-k="building" value="${esc(r.building || '')}" placeholder="Building (optional)"></td><td><input type="text" data-k="name" value="${esc(r.name || '')}" placeholder="Room type"></td>
     <td><input type="number" data-k="cap" min="1" max="12" value="${r.cap ?? 1}"></td><td><input type="number" data-k="wk" min="0" value="${+r.price_week ? r.price_week : ''}" placeholder="set"></td><td><input type="number" data-k="rooms" min="0" value="${r.rooms ?? 0}"></td><td><input class="tg" type="checkbox" data-k="active" ${r.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
-  paint(head('Admin Setup', 'Prices and rooms used for quotations, room availability and new invoices. Invoices already issued keep their old prices.', '<button class="b p big" type="button" id="suSave">Save setup</button>') + `
+  paint(head('Admin Setup', 'Prices and rooms used for quotations, room availability and new invoices. Invoices already issued keep their old prices.', '<button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (for testing)</button><button class="b p big" type="button" id="suSave">Save setup</button>') + `
   <div class="stack-y setup">
     <section class="card"><div class="ch"><h2>Courses · price per week (USD)</h2><button class="b" type="button" id="addC">${ic('plus', '')}Add course</button></div>
       <div class="tw"><table class="t" id="tc"><thead><tr><th>Course</th><th>$ / week</th><th>On</th></tr></thead><tbody>${d.courses.map(crow).join('')}</tbody></table></div></section>
@@ -594,6 +594,8 @@ SCREENS.setup = async () => {
   eduBtn('#eduSave', async () => { const r = await api('educare_save', { url: $('#eduUrl').value, key: $('#eduKey').value }); setTimeout(() => SCREENS.setup(), 400); return r; });
   eduBtn('#eduTest', () => api('educare_test'));
   eduBtn('#eduSync', async () => { const r = await api('educare_sync'); setTimeout(() => SCREENS.setup(), 400); return r; });
+  $('#suSample').onclick = async () => { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay as they are. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
+    try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (e) { toast(e.message); } };
   $('#addC').onclick = () => $('#tc tbody').insertAdjacentHTML('beforeend', crow({ active: 1 }));
   $('#addR').onclick = () => $('#tr tbody').insertAdjacentHTML('beforeend', rrow({ active: 1, cap: 2, rooms: 0 }));
   $('#suSave').onclick = async () => {

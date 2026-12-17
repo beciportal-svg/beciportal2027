@@ -427,6 +427,20 @@ case 'setup':
          'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
+/* testing: give every room type rooms and a sample price (only where they are still 0) */
+case 'setup_sample':
+    need('super');
+    $price = ['Master Single' => 300, 'Regular Single' => 250, 'Studio Single' => 300, 'Semi Single' => 260, 'Semi-Master Single' => 280, 'Twin' => 200, 'Studio Twin' => 240, 'Triple' => 180, 'Quad' => 160, 'Studio Quad' => 180, 'Quad Room' => 170];
+    $n = 0;
+    foreach (all('SELECT * FROM room_types') as $r) {
+        $rooms = (int)$r['rooms'] ?: 10;
+        $wk = (float)$r['price_week'] ?: ($price[$r['name']] ?? 200);
+        q('UPDATE room_types SET rooms = ?, price_week = ?, active = 1 WHERE id = ?', [$rooms, $wk, $r['id']]); $n++;
+    }
+    foreach (all('SELECT id, price_week FROM courses') as $c) if (!(float)$c['price_week']) q('UPDATE courses SET price_week = 300 WHERE id = ?', [$c['id']]);
+    logit('setup', 'sample rooms & prices filled');
+    out(['msg' => "Done: $n room types now have rooms and prices. You can change any number below."]);
+
 case 'setup_save':
     need('super');
     db()->beginTransaction();
