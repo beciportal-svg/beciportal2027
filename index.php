@@ -105,7 +105,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <div class="mainc">
   <header class="top">
     <button type="button" class="ib hamb" id="hamb" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
-    <a class="ttl" href="#home">BECI Integrated System</a><span class="beta" title="Early version for testing">Beta</span>
+    <a class="ttl" href="#home"><span class="ttlb">BECI&nbsp;</span>Integrated System</a><span class="beta" title="Early version for testing">Beta</span>
     <span class="sp"></span>
     <div class="thm" id="thm" role="group" aria-label="Light or dark mode"></div>
     <div class="bellw"><button type="button" class="ib" id="bellBtn" aria-label="To-do and alerts" aria-expanded="false" aria-controls="bellP"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/></svg><i class="bdot" id="bellDot" hidden></i></button>
@@ -113,7 +113,8 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
     <span class="tsep" aria-hidden="true"></span>
     <div class="acc"><button class="accb" type="button" id="accBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accM"><span class="av" id="accAv">?</span><span class="an" id="meChip"></span><svg class="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="accm" id="accM" role="menu" hidden>
-        <div class="acch"><span class="av avbig" id="accAv2">?</span><div><b id="accName"></b><small id="accRole"></small></div></div>
+        <div class="acch"><button type="button" class="avbtn" data-go="photo" aria-label="Change my photo"><span class="av avbig" id="accAv2">?</span><i aria-hidden="true">📷</i></button><div><b id="accName"></b><small id="accRole"></small></div></div>
+        <button role="menuitem" type="button" data-go="photo">Change my photo</button>
         <button role="menuitem" type="button" data-go="un">Change my username</button>
         <button role="menuitem" type="button" data-go="pw">Change my password</button>
         <button role="menuitem" type="button" data-go="help">What can my account do?</button>

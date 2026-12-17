@@ -147,7 +147,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 6) return;
+    if ($ver >= 7) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -156,7 +156,8 @@ function ensure_schema(): void {
     if ($ver < 4) add_campus(db(), $sqlite);
     if ($ver < 5) add_country(db(), $sqlite);
     if ($ver < 6) add_col(db(), $sqlite, 'users', 'pages', 'VARCHAR(300) NULL');
-    setting_set('schema', '6');
+    if ($ver < 7) add_col(db(), $sqlite, 'users', 'photo', 'VARCHAR(40) NULL');
+    setting_set('schema', '7');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)

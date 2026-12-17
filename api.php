@@ -22,7 +22,7 @@ $IN = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('The page expired. Please reload.', 419);
     $IN = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') ? (json_decode((string)file_get_contents('php://input'), true) ?: []) : $_POST;
-} elseif (!in_array($a, ['doc', 'csv_template'], true)) {
+} elseif (!in_array($a, ['doc', 'csv_template', 'avatar'], true)) {
     fail('Use POST.', 405);
 }
 
@@ -37,9 +37,12 @@ function student_row(int $id, array $m): array {
     if (!$s) fail('Student not found.', 404);
     return $s;
 }
+/* profile pictures: uploads/avatars/u<ID>.jpg, served only to signed-in people */
+function photo_url(array $u): string { return !empty($u['photo']) ? 'api.php?a=avatar&id=' . (int)$u['id'] . '&v=' . rawurlencode((string)$u['photo']) : ''; }
+function photo_path(int $id): string { return UPLOADS . '/avatars/u' . $id . '.jpg'; }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'photo' => photo_url($m), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -334,6 +337,42 @@ case 'doc':   // GET api.php?a=doc&id=… – opens a document for people allowe
     header('Content-Disposition: inline; filename="' . rawurlencode($d['orig_name']) . '"');
     readfile($path); exit;
 
+case 'avatar':   // GET api.php?a=avatar&id=…
+    if (!me()) { http_response_code(401); exit; }
+    $f = photo_path((int)($_GET['id'] ?? 0));
+    if (!is_file($f)) { http_response_code(404); exit; }
+    header('Content-Type: image/jpeg'); header('Content-Length: ' . filesize($f)); header('Cache-Control: private, max-age=604800'); header('X-Content-Type-Options: nosniff');
+    readfile($f); exit;
+
+case 'photo_set':   // upload a profile picture (own, or anyone's for the Super Admin)
+    $m = need('super', 'sales', 'director', 'marketing', 'agent', 'student');
+    $id = (int)($_POST['id'] ?? 0) ?: (int)$m['id'];
+    if ($id !== (int)$m['id'] && $m['role'] !== 'super') fail('You can change only your own photo.', 403);
+    $u = one('SELECT id, name FROM users WHERE id = ?', [$id]); if (!$u) fail('Not found.', 404);
+    $up = $_FILES['photo'] ?? null;
+    if (!$up || $up['error'] !== UPLOAD_ERR_OK) fail('Please choose a photo.');
+    if ($up['size'] > 6 * 1024 * 1024) fail('The photo is too big (6 MB max).');
+    $info = @getimagesize($up['tmp_name']);
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) fail('Please use a JPG, PNG or WebP photo.');
+    if (!function_exists('imagecreatefromstring')) fail('This hosting cannot process photos (PHP GD is off).');
+    $src = @imagecreatefromstring((string)file_get_contents($up['tmp_name'])); if (!$src) fail('This photo could not be read.');
+    $w = imagesx($src); $h = imagesy($src); $s = min($w, $h); $N = 320;
+    $dst = imagecreatetruecolor($N, $N); imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+    imagecopyresampled($dst, $src, 0, 0, (int)(($w - $s) / 2), (int)(($h - $s) / 2), $N, $N, $s, $s);
+    if (!is_dir(UPLOADS . '/avatars')) mkdir(UPLOADS . '/avatars', 0755, true);
+    imagejpeg($dst, photo_path($id), 86); imagedestroy($src); imagedestroy($dst);
+    $v = substr(bin2hex(random_bytes(6)), 0, 10);
+    q('UPDATE users SET photo = ? WHERE id = ?', [$v, $id]);
+    logit('photo', 'user #' . $id);
+    out(['msg' => 'Photo saved', 'photo' => photo_url(['id' => $id, 'photo' => $v])]);
+
+case 'photo_del':
+    $m = need('super', 'sales', 'director', 'marketing', 'agent', 'student');
+    $id = int_('id') ?: (int)$m['id'];
+    if ($id !== (int)$m['id'] && $m['role'] !== 'super') fail('You can change only your own photo.', 403);
+    @unlink(photo_path($id)); q('UPDATE users SET photo = NULL WHERE id = ?', [$id]);
+    out(['msg' => 'Photo removed']);
+
 case 'decide':   // approve or reject a registration
     $m = need('super', 'sales', 'director', 'marketing');
     $s = student_row(int_('id'), $m);
@@ -553,7 +592,7 @@ case 'setup_save':
 case 'users':
     need('super');
     ensure_schema();
-    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.country, u.pages, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
+    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.country, u.pages, u.photo, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
          'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name"), 'rolePages' => ROLE_PAGES, 'pageNames' => PAGES, 'countries' => array_column(all("SELECT DISTINCT country FROM agencies WHERE country <> '' ORDER BY country"), 'country')]);
 
 case 'user_add':
@@ -617,6 +656,7 @@ case 'user_delete':   // remove an account for good (their students, quotes and 
     $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
     if ((int)$u['id'] === (int)$m['id']) fail('You cannot delete your own account.');
     if ($u['role'] === 'super' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'super' AND active = 1 AND id <> ?", [$u['id']]) < 1) fail('At least one Super Admin must stay.');
+    @unlink(photo_path((int)$u['id']));
     q('DELETE FROM users WHERE id = ?', [$u['id']]);
     logit('user_delete', ($u['username'] ?? $u['email']) . ' (' . $u['role'] . ')');
     out(['msg' => $u['name'] . ' deleted']);

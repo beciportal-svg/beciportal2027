@@ -60,7 +60,7 @@ const debounce = (f, ms = 250) => { let t; return (...a) => { clearTimeout(t); t
 const store = { get: k => { try { return localStorage.getItem('bp_' + k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('bp_' + k, v); } catch (e) {} } };
 
 /* ---------- icons (same line style as Studio) ---------- */
-const P = { home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/><path d="M8.3 16v-4.2h3.4V16"/>',
+const P = { guide: '<path d="M4 4.5c2.2-.9 4.2-.6 6 .9v11c-1.8-1.5-3.8-1.8-6-.9z"/><path d="M16 4.5c-2.2-.9-4.2-.6-6 .9v11c1.8-1.5 3.8-1.8 6-.9z"/>', home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/><path d="M8.3 16v-4.2h3.4V16"/>',
   quote: '<rect x="4" y="2.8" width="12" height="14.4" rx="2"/><path d="M7 6.5h6M7 9.5h6M7 12.5h3.5"/>',
   rooms: '<path d="M2.8 15.5V5.5M2.8 11.5h14.4v4M17.2 11.5V9.8a2 2 0 0 0-2-2H9.5v3.7"/><circle cx="6" cy="9.3" r="1.6"/>',
   register: '<circle cx="8" cy="6.8" r="3"/><path d="M2.8 16.5c.6-3 2.7-4.6 5.2-4.6s4.6 1.6 5.2 4.6"/><path d="M15.5 6.5v5M13 9h5"/>',
@@ -84,7 +84,7 @@ const P = { home: '<path d="M3.5 9.2 10 3.8l6.5 5.4"/><path d="M5.2 8v8h9.6V8"/>
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const NAMES = { guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
@@ -109,9 +109,10 @@ async function start() {
   try { B = await api('me'); } catch (e) { view.innerHTML = `<div class="card"><h2>Could not load beciportal</h2><p class="note">${esc(e.message)}</p><button class="b p" onclick="location.reload()">Try again</button></div>`; return; }
   ME = B.me; ROLE = ME.role;
   if (ROLE !== 'student' && Array.isArray(ME.pages)) { const ok = k => k === 'home' || ME.pages.includes(k); MENU[ROLE] = MENU[ROLE].filter(ok); TABS[ROLE] = (TABS[ROLE] || []).filter(ok); }
+  if (ROLE !== 'student' && !MENU[ROLE].includes('guide')) MENU[ROLE].push('guide');
   document.body.classList.toggle('ro-ag', ROLE === 'director'); document.body.classList.toggle('ro-ag2', ROLE === 'marketing');
   const ini = ME.name.trim().charAt(0).toUpperCase() || '?';
-  $('#accAv').textContent = $('#accAv2').textContent = ini;
+  $('#accAv').textContent = $('#accAv2').textContent = ini; setAv();
   $('#meChip').textContent = ME.name.split(' ')[0];
   $('#accName').textContent = ME.name;
   $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ROLE === 'student' ? 'Student · BECI' : ROLE === 'director' ? 'Campus Director · ' + (ME.campus || '') : ROLE === 'sales' && MYC().length ? 'Sales manager · ' + MYC().join(', ') : ME.roleName;
@@ -133,6 +134,7 @@ async function start() {
 function buildNav() {
   const items = MENU[ROLE];
   $('#nav').innerHTML = items.map(k => `<a href="#${k}" data-n="${k}">${ic(k)}<span>${esc(NAMES[k])}</span><em class="cnt" data-c="${k}" hidden></em></a>`).join('');
+  try { if (localStorage.getItem('bp_wn') !== WN_VER) { const g = $('.snav a[data-n=guide] .cnt'); if (g) { g.textContent = 'New'; g.hidden = false; g.classList.add('newb'); } } } catch (e) {}
   const short = { home: 'Home', students: 'Students', rooms: 'Rooms', register: 'Register', schedule: 'Schedule', level: 'Level' };
   $('#tabbar').innerHTML = TABS[ROLE].map(k => `<button type="button" data-go="${k}">${ic(k, '')}<span>${esc(short[k] || NAMES[k])}</span><em class="tbn" data-c="${k}"></em></button>`).join('');
   document.body.classList.add('hastab');
@@ -147,7 +149,7 @@ async function refreshCounts() {
   try {
     const d = await api('home');
     counts = ROLE === 'agent' ? { students: 0, invoices: d.overdue } : { approvals: d.stats.pending + d.stats.agenciesPending, invoices: d.overdue };
-    $$('[data-c]').forEach(el => { const n = counts[el.dataset.c] || 0; el.textContent = n ? String(n) : ''; if (el.classList.contains('cnt')) el.hidden = !n; });
+    $$('.cnt[data-c]:not(.newb), .tbn[data-c]').forEach(el => { const n = counts[el.dataset.c] || 0; el.textContent = n ? String(n) : ''; if (el.classList.contains('cnt')) el.hidden = !n; });
     const T = todos(d);
     $('#bellDot').hidden = !T.some(t => t.n > 0);
     if (!refreshCounts.done) { refreshCounts.done = true; const w = T.filter(t => t.n > 0 && t.go !== 'pw');
@@ -168,7 +170,7 @@ function route() {
   ((ROLE === 'student' ? SCREENS['s_' + k] : SCREENS[k]) || SCREENS.home)().catch(e => { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
 }
 const go = k => navTo(k);
-const head = (t, p, right = '') => `<section class="ban"><span class="bimg" style="background-image:url('assets/ban-${BAN[cur] || 'city'}.webp')"></span><span class="bi">${ic(cur, '')}</span><div><h1>${esc(t)}</h1>${p ? `<p>${esc(p)}</p>` : ''}</div><span class="scr" aria-hidden="true">Study in Baguio</span></section>${right ? `<div class="pact">${right}</div>` : ''}`;
+const head = (t, p, right = '') => `<header class="ph"><div><h1>${esc(t)}</h1>${p ? `<p>${esc(p)}</p>` : ''}</div>${right ? `<div class="pact">${right}</div>` : ''}</header>`;
 /* to-do & alerts: used on the dashboard and in the bell */
 function todos(d) {
   const s = d.stats, T = [];
@@ -227,7 +229,7 @@ SCREENS.home = async () => {
   const tot = parts.reduce((a, [k]) => a + (bs[k] || 0), 0);
   let acc = 0; const stops = tot ? parts.map(([k, , c]) => { const from = acc; acc += (bs[k] || 0) / tot * 360; return `${c} ${from}deg ${acc}deg`; }).join(',') : 'var(--chip) 0 360deg';
   const T = todos(d), tn = T.reduce((a, t) => a + (t.n ? 1 : 0), 0);
-  paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Welcome, ${esc(who)}! 👋</h1><p>Welcome to the BECI Integrated System.</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>
+  paint(`<header class="ph"><div><h1>Welcome, ${esc(who)}! 👋</h1><p>Welcome to the BECI Integrated System.</p></div></header>
     <h2 class="sect">Quick Actions</h2>
     <div class="qa">${qa.filter(([v]) => MENU[ROLE].includes(v)).map(([v, t, sub, c]) => `<a href="#${v}" style="--c:${c}">${ic(v, '')}<b>${esc(t)}</b><small>${esc(sub)}<span aria-hidden="true">›</span></small></a>`).join('')}</div>
     <div class="dg3">
@@ -356,17 +358,17 @@ SCREENS.rooms = async () => {
     if (!RC_CAMP) RC_CAMP = B.campuses.slice().sort((x, y) => tot(y).free - tot(x).free)[0];
     $('#csum').innerHTML = B.campuses.map((c, i) => { const t = tot(c), used = Math.max(0, t.beds - t.free - t.held), pc = v => t.beds ? (v / t.beds * 100).toFixed(1) : 0;
       return `<button type="button" class="csum ${esc(c)}" data-camp="${c}" aria-pressed="${c === RC_CAMP}" style="animation-delay:${i * 70}ms">
-        <span class="cname">${esc(c)} Campus</span><b class="big" data-count="${t.free}">0</b><span class="cfree">beds free</span>
+        <span class="cname">${esc(c)} Campus</span><b class="big" data-count="${t.free}">0</b><span class="cfree">Beds free</span>
         <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(t.held)}"></i><i class="f" data-w="${pc(t.free)}"></i></span>
         <span class="cmeta">${t.beds ? Math.round(used / t.beds * 100) + '% booked' : 'No rooms set yet'}${staff && t.held ? ` · ${t.held} on hold` : ''} · ${t.beds} beds</span></button>`; }).join('');
     const list = roomsOf(RC_CAMP), groups = {}; list.forEach(x => (groups[x.building || ''] = groups[x.building || ''] || []).push(x));
-    $('#rtitle').innerHTML = camp(RC_CAMP) + ' room types'; $('#rout').className = 'cz cz-' + RC_CAMP;
+    $('#rtitle').innerHTML = camp(RC_CAMP) + ' Room types'; $('#rout').className = 'cz cz-' + RC_CAMP;
     let k = 0;
     $('#rout').innerHTML = Object.entries(groups).map(([gname, rs]) => `${Object.keys(groups).length > 1 || gname ? `<h3 class="rtgh">${esc(gname ? gname.replace(/^EOP /, '') : 'Rooms')}</h3>` : ''}<div class="rkg">${rs.map(x => {
       const g = D.grid[RC_CAMP]?.[x.id] || { free: 0, held: 0, beds: 0, rooms: 0 }, n = Math.max(0, g.free), used = Math.max(0, g.beds - n - (g.held || 0)), pc = v => g.beds ? (v / g.beds * 100).toFixed(1) : 0;
       const st = !g.beds ? ['No rooms', 'off'] : n <= 0 ? ['Full', 'full'] : n <= 2 ? ['Limited', 'lim'] : ['Available', 'ok'];
       return `<div class="rk ${st[1]}" style="animation-delay:${(k++) * 45}ms"><div class="rkh"><b>${esc(x.name)}</b><span class="st ${st[1] === 'off' ? 'off' : st[1] === 'full' ? 'full' : st[1] === 'lim' ? 'lim' : 'ok'}">${st[0]}</span></div>
-        <div class="rkn"><b data-count="${n}">0</b><span>of ${g.beds} beds free</span></div>
+        <div class="rkn"><b data-count="${n}">0</b><span>Free of ${g.beds} beds</span></div>
         <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(g.held || 0)}"></i><i class="f" data-w="${pc(n)}"></i></span>
         <div class="rkm"><span>${ic('users', '')}${x.cap} per room</span><span>${g.rooms} room${g.rooms == 1 ? '' : 's'}</span>${+x.wk ? `<span>${usd(x.wk)}/wk</span>` : ''}${staff && g.held ? `<span class="held">${g.held} on hold</span>` : ''}</div>
         <div class="rka">${n > 0 ? (ACTS() && (!ME.campus || ME.campus === RC_CAMP) ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${RC_CAMP}">Hold 24 h</button>` : '') + (ROLE === 'marketing' ? '' : `<button class="b ${staff ? '' : 'p'}" type="button" data-rreg='${esc(JSON.stringify({ campus: RC_CAMP, room: x.id, start: RS.start, weeks: RS.weeks }))}'>Register</button>`) : '<span class="note">No beds for these dates</span>'}</div></div>`; }).join('')}</div>`).join('') || '<p class="empty">No room types at this campus.</p>';
@@ -389,7 +391,7 @@ SCREENS.rooms = async () => {
       const { list } = await api('holds'); if (!$('#hout')) return;
       $('#hout').innerHTML = list.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Room</th><th>Beds</th><th>Dates</th><th>For</th><th>Ends</th><th></th></tr></thead><tbody>${list.map(h => { const on = h.status === 'active';
         return `<tr class="${on ? '' : 'gone'}"><td>${camp(h.campus)} <b>${esc(rname({ campus: h.campus, building: h.building, name: h.room }))}</b></td><td class="m2">${h.beds} bed${h.beds == 1 ? '' : 's'}</td><td class="nw m2">${fds(h.start_date)} · ${h.weeks} wks</td>
-          <td class="m2">${esc(h.agency || '')}${h.note ? `<small>${esc(h.note)}</small>` : ''}<small>by ${esc(h.by_name || '')}</small></td>
+          <td class="m2">${esc(h.agency || '')}${h.note ? `<small>${esc(h.note)}</small>` : ''}<small>By ${esc(h.by_name || '')}</small></td>
           <td class="mr">${on ? `<span class="st hold" data-left="${h.left}">${left(h.left)}</span>` : `<span class="st off">${esc({ expired: 'Expired', released: 'Released', used: 'Registered' }[h.status] || h.status)}</span>`}</td>
           <td class="nw m2">${on ? `<button class="b p" type="button" data-hreg='${esc(JSON.stringify({ hold: h.id, campus: h.campus, room: h.room_type_id, start: h.start_date, weeks: h.weeks, agency: h.agency_id }))}'>Register</button> <button class="b" type="button" data-hrel="${h.id}">Release</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
         : '<p class="empty">No rooms on hold. Use "Hold 24 h" on a room type to keep beds for one day.</p>';
@@ -789,9 +791,9 @@ SCREENS.users = async () => {
     <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div>
     <div class="card"><h2>${role('student')}</h2><p class="note">Signs in with their EduCare account. Sees only their own schedule, attendance, level, reports, exams and certificates.</p></div></div>
   <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / campus / country</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
-    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.role === 'director' && u.campus ? u.campus + ' Campus' : '') || (u.role === 'sales' ? (u.country || 'All countries') : '') || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}${u.role === 'sales' ? ` <button class="lnk" type="button" data-ctry="${u.id}">Change</button>` : ''}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
+    ${d.list.map(u => `<tr><td><div class="uname"><button type="button" class="avbtn sm" data-ph="${u.id}" aria-label="Photo of ${esc(u.name)}">${avHtml(u)}</button><div><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></div></div></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.role === 'director' && u.campus ? u.campus + ' Campus' : '') || (u.role === 'sales' ? (u.country || 'All countries') : '') || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}${u.role === 'sales' ? ` <button class="lnk" type="button" data-ctry="${u.id}">Change</button>` : ''}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td class="mr">${u.active == 1 ? (u.must_change == 1 ? '<span class="st pending">Temp password</span>' : '<span class="st ok">On</span>') : '<span class="st off">Off</span>'}</td>
-      <td class="nw m2">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button> ${u.role !== 'super' && u.role !== 'student' ? `<button class="b" type="button" data-acc="${u.id}">Access${u.pages ? ' ·' + u.pages.split(',').length : ''}</button> ` : ''}<button class="b d" type="button" data-del="${u.id}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
+      <td class="m2 uacts">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button> ${u.role !== 'super' && u.role !== 'student' ? `<button class="b" type="button" data-acc="${u.id}">Access${u.pages ? ' ·' + u.pages.split(',').length : ''}</button> ` : ''}<button class="b d" type="button" data-del="${u.id}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
   const tempSheet = (name, un, t) => {
     const site = location.origin + '/';
     const msg = `Hi ${name}! Here is your BECI Integrated System account.\n\nWebsite: ${site}\nUsername: ${un}\nPassword: ${t}\n\nPlease change your password after you sign in.`;
@@ -820,6 +822,7 @@ SCREENS.users = async () => {
     $('#ufGo', el).onclick = async () => { try { const r = await api('user_add', Object.fromEntries(new FormData(f))); tempSheet(f.name.value, r.username || f.username.value.trim().toLowerCase(), r.temp); SCREENS.users(); } catch (e) { $('#ufm', el).textContent = e.message; } };
   };
   view.querySelector('.vin').addEventListener('click', async e => {
+    const ph = e.target.closest('[data-ph]'); if (ph) { const u = d.list.find(x => x.id == ph.dataset.ph); if (u) photoSheet(u.id == ME.id ? null : u, () => SCREENS.users()); return; }
     const ab = e.target.closest('[data-acc]');
     if (ab) { const u = d.list.find(x => x.id == ab.dataset.acc); if (!u) return;
       const all = d.rolePages[u.role] || [], on = u.pages ? u.pages.split(',') : all.slice();
@@ -884,12 +887,12 @@ const openLink = u => safeUrl(u) ? `<a class="b" href="${esc(safeUrl(u))}" targe
 SCREENS.s_home = async () => {
   const d = await my();
   const first = nice(ME.name.split(' ')[0]);
-  if (!d.data) { paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Hello, ${esc(first)}! 👋</h1><p>Welcome to BECI.</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>` + notLinked(d)); return; }
+  if (!d.data) { paint(`<header class="ph"><div><h1>Hello, ${esc(first)}! 👋</h1><p>Welcome to BECI.</p></div></header>` + notLinked(d)); return; }
   const x = d.data, c = x.student?.course || {}, w = x.attendance?.week || {}, p = pct(x.attendance?.overall || w);
   const s0 = c.start ? pd(c.start) : null, s1 = c.end ? pd(c.end) : null, now = pd(B.today);
   const prog = s0 && s1 ? Math.min(100, Math.max(0, Math.round((now - s0) / (s1 - s0) * 100))) : 0;
   const wk = s0 ? Math.min(c.weeks || 99, Math.max(1, Math.ceil((now - s0 + 864e5) / 6048e5))) : null;
-  paint(`<section class="ban"><span class="bimg" style="background-image:url('assets/ban-city.webp')"></span><div><h1>Hello, ${esc(first)}! 👋</h1><p>${esc((x.student?.campus || '') + (x.student?.campus ? ' · ' : '') + (c.name || ''))}</p></div><span class="scr" aria-hidden="true">Study in Baguio</span></section>
+  paint(`<header class="ph"><div><h1>Hello, ${esc(first)}! 👋</h1><p>${esc((x.student?.campus || '') + (x.student?.campus ? ' · ' : '') + (c.name || ''))}</p></div></header>
     ${x.stale ? '<p class="note" style="margin:-8px 0 14px">EduCare is not answering right now – showing the last saved copy.</p>' : ''}
     <h2 class="sect">My Course</h2>
     <section class="card" style="margin-bottom:16px"><div class="acts" style="justify-content:space-between"><div><b style="font-size:20px">${esc(c.name || '—')}</b><p class="note">${fd(c.start)} – ${fd(c.end)} · ${esc(c.weeks || '')} weeks${wk ? ` · now in week ${wk}` : ''}</p></div><span class="st ${String(c.status || 'active').toLowerCase() === 'active' ? 'ok' : 'off'}">${esc(c.status || 'Active')}</span></div>
@@ -929,7 +932,7 @@ function pwSheet(forced) {
     `${forced ? '' : '<button class="b" type="button" data-close>Cancel</button>'}<button class="b p" type="button" id="pwGo">Save password</button>`);
   $('#pwGo', el).onclick = async () => { try { const r = await api('pw_change', Object.fromEntries(new FormData($('#pwf', el)))); ME.mustChange = false; toast(r.msg); closeSheet(); if (cur === 'home') route(); } catch (e) { $('#pwm', el).textContent = e.message; } };
 }
-function helpSheet() {
+function canList() {
   const can = {
     agent: ['Get a quotation with the price worked out for you', 'Check open beds at EOP, City and Sparta', 'Register students and upload their passport and forms', 'See only your own agency\'s students (including EduCare ones)', 'Open and print invoices once BECI approves'],
     sales: ['Set course and room prices and the registration fee', 'Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
@@ -938,15 +941,158 @@ function helpSheet() {
     director: ['See every campus: students, agencies, rooms and invoices', 'Set course prices and your campus\'s room prices', 'Approve registrations for ' + (ME.campus || 'your') + ' Campus', 'Register students for your campus', 'Hold rooms for 24 hours at your campus', 'Follow and mark invoices paid for your campus', 'Make quotations (PDF or email)'],
     super: ['Everything a Sales manager can do', 'Set course prices, room prices, registration fee and bank details', 'Set how many rooms each campus has', 'Add accounts, give new passwords, turn accounts off'] }[ROLE];
   const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
+  return { can, cant };
+}
+function helpSheet() {
+  if (ROLE !== 'student') return navTo('guide?access');
+  const { can, cant } = canList();
   sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ROLE === 'student' ? 'Student' : ME.roleName)}</b>.</p></div>
     <ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${cant.length ? `<b style="font-size:14px">Not with this account</b><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p class="note">Need help? Email ${esc(B.support || '')}</p>`, '<button class="b p" type="button" data-close>Got it</button>');
 }
 
+
+/* =================== PROFILE PICTURES =================== */
+const avHtml = (u, cls = 'av') => { const n = String(u.name || u.username || '?').trim(); const ini = n.split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+  const url = u.photo && u.photo.startsWith('api.php') ? u.photo : u.photo ? 'api.php?a=avatar&id=' + u.id + '&v=' + encodeURIComponent(u.photo) : '';
+  return `<span class="${cls}${url ? ' hasimg' : ''}">${url ? `<img src="${esc(url)}" alt="" loading="lazy">` : esc(ini)}</span>`; };
+function setAv() { if (!ME) return; ['#accAv', '#accAv2'].forEach(s => { const el = $(s); if (!el) return; const ini = el.dataset.ini || el.textContent; el.dataset.ini = ini;
+  el.classList.toggle('hasimg', !!ME.photo); el.innerHTML = ME.photo ? `<img src="${esc(ME.photo)}" alt="">` : esc(ini); }); }
+/* square crop preview in the browser, then the server makes the final 320×320 JPG */
+function photoSheet(u, done) {
+  const mine = !u || u.id == ME.id; u = u || ME;
+  const cur = mine ? ME.photo : (u.photo ? 'api.php?a=avatar&id=' + u.id + '&v=' + encodeURIComponent(u.photo) : '');
+  const el = sheet(mine ? 'My photo' : 'Photo of ' + u.name, `<div class="phw"><div class="phprev" id="phPrev">${cur ? `<img src="${esc(cur)}" alt="">` : `<span>${esc(String(u.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())}</span>`}</div>
+    <p class="note" style="text-align:center;margin:10px 0 0">Square photos look best. JPG, PNG or WebP, up to 6 MB.</p>
+    <label class="b" style="justify-self:center;margin-top:10px">📷 Choose photo<input type="file" id="phIn" accept="image/jpeg,image/png,image/webp" hidden></label></div>`,
+    `${cur ? '<button class="b d" type="button" id="phDel">Remove</button>' : ''}<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="phGo" disabled>Save photo</button>`);
+  let blob = null;
+  $('#phIn', el).onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    if (f.size > 6 * 1024 * 1024) return toast('The photo is too big (6 MB max).', 'err');
+    try { const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+      const s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 480;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480); x.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 480, 480);
+      blob = await new Promise(res => c.toBlob(res, 'image/jpeg', .9)); URL.revokeObjectURL(img.src);
+      $('#phPrev', el).innerHTML = `<img src="${c.toDataURL('image/jpeg', .8)}" alt="">`; $('#phPrev', el).classList.add('pop'); $('#phGo', el).disabled = false;
+    } catch (er) { toast('This photo could not be read.', 'err'); } };
+  $('#phGo', el).onclick = async () => { if (!blob) return; const fd = new FormData(); fd.append('photo', blob, 'photo.jpg'); if (!mine) fd.append('id', u.id);
+    $('#phGo', el).disabled = true; try { const r = await api('photo_set', fd, true); if (mine) { ME.photo = r.photo; setAv(); } closeSheet(); toast(r.msg); done && done(); } catch (er) { toast(er.message, 'err'); $('#phGo', el).disabled = false; } };
+  const del = $('#phDel', el); if (del) del.onclick = async () => { try { const r = await api('photo_del', { id: u.id }); if (mine) { ME.photo = ''; setAv(); } closeSheet(); toast(r.msg); done && done(); } catch (er) { toast(er.message, 'err'); } };
+}
+
+/* =================== GUIDE: tutorials, what's new, my access =================== */
+const WN_VER = '2026-12-17b';
+const has = k => MENU[ROLE].includes(k);
+const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
+/* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
+const TUTS = () => [
+  { id: 'rooms-add', t: 'Add rooms to a campus', sub: 'Admin Setup · Super Admin', ok: ROLE === 'super', go: 'setup', spot: '#addRoom', ic: 'rooms', steps: [
+    ['Open Admin Setup', 'In the menu, tap <b>Admin Setup</b>. The <b>Rooms</b> tab opens first.'],
+    ['Choose the campus', 'Tap <b>EOP</b>, <b>City</b> or <b>Sparta</b>. Each campus has its colour: EOP green, Sparta maroon, City navy.'],
+    ['Add a room type', 'Scroll down and tap <b>＋ Add room type</b>. A new card appears. Type its name, for example <i>Twin</i> or <i>Studio Single</i>.'],
+    ['Group it in a building', 'At the bottom of the card, write the building (for example <i>EOP Mansion</i>). Cards with the same building are shown together.'],
+    ['Set rooms, beds and price', 'Use <b>−</b> and <b>+</b> for <b>Rooms</b> (how many rooms of this type) and <b>Beds per room</b>. Type the <b>Price / week</b> in USD.'],
+    ['It saves by itself', 'Wait for <b>All changes saved ✓</b> at the top. No save button needed.'],
+    ['Check it', 'Open <b>Room Check</b>: the new beds show as free. To hide a room type, switch it <b>Off</b>. Use <b>Remove</b> only if nobody used it yet.']] },
+  { id: 'prices', t: 'Change prices', sub: 'Admin Setup', ok: has('setup'), go: 'setup', spot: '[data-f=wk]', ic: 'setup', steps: [
+    ['Open Admin Setup', 'Tap <b>Admin Setup</b> in the menu.'],
+    ['Room prices', 'On <b>Rooms</b>' + (ROLE === 'super' ? '' : ' (<b>Room prices</b>)') + ', pick the campus and type the new <b>Price / week</b>.' + (ROLE === 'director' ? ' You can change ' + esc(ME.campus || 'your') + ' Campus only.' : '')],
+    ['Course prices', 'Open <b>Courses</b> and type the price per week next to each course.'],
+    ['Registration fee', 'Open the fee tab and type the one-time registration fee.'],
+    ['Done', 'Changes save by themselves. New quotations and new invoices use the new prices. Old invoices do not change.']] },
+  { id: 'quote', t: 'Make a quotation (PDF or email)', sub: 'Quotation', ok: has('quote'), go: 'quote', spot: '#qPdf', ic: 'quote', steps: [
+    ['Open Quotation', 'Tap <b>Quotation</b> in the menu.'],
+    ['Choose', 'Pick the campus, course, room type, start date, weeks and number of students. The price on the right updates at once.'],
+    ['Save as PDF', 'Tap <b>Save as PDF</b>, then <b>Print / Save as PDF</b> on the new page.'],
+    ['Or send by email', 'Tap <b>Send by email</b>, write the email address and a short message, then send. The student gets a link to open or save the quote.'],
+    ...(ROLE === 'agent' ? [['Keep it', 'Tap <b>Save quotation</b> to keep it in your list. Later, tap <b>Register</b> on it to register the student with the same choices.']] : [])] },
+  { id: 'roomcheck', t: 'Check open beds' + (ACTS() ? ' and hold a room' : ''), sub: 'Room Check', ok: has('rooms'), go: 'rooms', spot: ACTS() ? '#holdNew' : '.csum', ic: 'rooms', steps: [
+    ['Open Room Check', 'Tap <b>Room Check</b>. Choose the check-in date and how many weeks.'],
+    ['Pick a campus', 'Each campus card shows how many beds are free. Tap one to see its room types.'],
+    ...(ACTS() ? [['Hold beds for 24 hours', 'Tap <b>Hold 24 h</b> on a room type (or <b>Hold a room</b>). Choose beds and, if you know it, the agency. The beds are kept for one day.'],
+      ['Use or release the hold', 'In <b>Room holds</b>, tap <b>Register</b> to use the held bed, or <b>Release</b> to free it. After 24 hours it frees itself.']] : [['Register', 'Tap <b>Register</b> on a room type to start a registration with those dates.']])] },
+  { id: 'register', t: 'Register a student', sub: 'Registration', ok: has('register'), go: ROLE === 'agent' ? 'register' : 'rooms', ic: 'register', steps: [
+    ['Start', ROLE === 'agent' ? 'Tap <b>Registration</b> in the menu (or <b>Register</b> on a quotation or room).' : 'Open <b>Room Check</b> and tap <b>Register</b> on a room type, or <b>Register</b> on a room hold.'],
+    ['Student profile', 'Write the name as on the passport, gender, birthday, nationality and passport number.'],
+    ['Course and room', 'Pick the campus, course, room type, start date and weeks. You see at once if a bed is free.'],
+    ['Documents', 'Upload the passport photo page and forms (PDF or photo).'],
+    ['Send', 'Tap <b>Submit</b>. BECI reviews it. When it is approved, the invoice is made automatically.']] },
+  { id: 'approve', t: 'Approve registrations and agencies', sub: 'Approvals', ok: has('approvals'), go: 'approvals', ic: 'approvals', steps: [
+    ['Open Approvals', 'Tap <b>Approvals</b>. The red number in the menu shows how many are waiting.'],
+    ...(MYC().length ? [['Your countries first', 'The list opens with <b>My countries · ' + esc(MYC().join(', ')) + '</b>. Tap <b>All countries</b> to see everyone.']] : []),
+    ['Check the student', 'Tap <b>Open</b> to see the profile, documents and free beds.'],
+    ['Approve or reject', '<b>Approve</b> confirms the student, keeps the bed and makes the invoice. <b>Reject</b> frees the bed – write the reason for the agency.' + (ROLE === 'director' ? ' You decide for ' + esc(ME.campus || 'your') + ' Campus.' : '')],
+    ...(ROLE !== 'director' ? [['New agencies', 'Below, approve or reject agencies that asked for an account.']] : [])] },
+  { id: 'invoices', t: ROLE === 'agent' ? 'Open and print invoices' : 'Follow invoices', sub: 'Invoices', ok: has('invoices'), go: 'invoices', ic: 'invoices', steps: [
+    ['Open Invoices', 'Tap <b>Invoices</b>. Use the tabs: All, Unpaid, Past due, Paid.'],
+    ['Print or PDF', 'Tap <b>Open</b> and print it or save it as PDF.'],
+    ...(ACTS() ? [['Mark paid', 'When the money arrives, tap <b>Mark paid</b>.' + (ROLE === 'director' ? ' (Your campus only.)' : '')]] : [])] },
+  { id: 'accounts', t: 'Add an account and send the login', sub: 'Users & Roles · Super Admin', ok: has('users'), go: 'users', spot: '#addU', ic: 'users', steps: [
+    ['Open Users & Roles', 'Tap <b>Users & Roles</b>, then <b>Add account</b>.'],
+    ['Fill in', 'Write the name and a username. Choose the role. A Campus Director needs a campus, an Agent needs an agency, a Sales manager can have countries.'],
+    ['Send the login', 'Tap <b>Copy all for sending</b> and paste it into Messenger, Viber or email. The password is shown only once.'],
+    ['Choose what they can see', 'Tap <b>Access</b> on their row and switch pages on or off.'],
+    ['Later', '<b>New password</b> makes a new temporary password. <b>Turn off</b> blocks sign-in. <b>Delete</b> removes the account (their students and invoices stay).']] },
+  { id: 'account', t: 'Your account and the look', sub: 'Everyone', ok: true, ic: 'users', steps: [
+    ['Password and username', 'Tap your name at the top right → <b>Change my password</b> or <b>Change my username</b>.'],
+    ['Light or dark', 'Use the buttons at the top: ◐ follows your phone or computer, ☀ light, ☾ dark.'],
+    ['On your phone', 'The menu is behind ☰ at the top left. The most used pages are in the bar at the bottom.'],
+    ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
+].filter(x => x.ok);
+const NEWS = () => [
+  { d: '2026-12-17', t: 'New name: BECI Integrated System', p: 'One system for agencies, BECI staff and students.', ok: true },
+  { d: '2026-12-17', t: 'Campus colours', p: 'EOP green, Sparta maroon and City navy everywhere: Room Check, lists, quotations and setup.', ok: true },
+  { d: '2026-12-17', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
+  { d: '2026-12-17', t: 'Cleaner pages', p: 'Simple page titles, smoother tabs and small animations when you tap.', ok: true },
+  { d: '2026-12-17', t: 'Quotation as PDF or email', p: 'Save a quotation as PDF or send it by email with one tap.', ok: has('quote') },
+  { d: '2026-12-17', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'You can change course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'You can change room and course prices and the registration fee.', ok: ['sales', 'director', 'marketing'].includes(ROLE) && has('setup') },
+  { d: '2026-12-17', t: 'Your countries', p: 'Student List, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
+  { d: '2026-12-17', t: 'Approvals for Marketing', p: 'You can approve or reject registrations and new agencies.', ok: ROLE === 'marketing' && has('approvals') },
+  { d: '2026-12-17', t: 'You see every campus', p: 'Students, agencies, rooms and invoices of all campuses. You act for ' + (ME.campus || 'your') + ' Campus.', ok: ROLE === 'director' },
+  { d: '2026-12-17', t: 'New roles: Campus Director and Marketing Manager', p: 'Add them in Users & Roles. Sales managers can also have countries.', ok: ROLE === 'super' },
+  { d: '2026-12-17', t: 'Choose what each account sees', p: 'Tap Access on any account and switch pages on or off.', ok: ROLE === 'super' },
+  { d: '2026-12-17', t: 'Copy and send logins fast', p: 'After you add an account, tap Copy all for sending. You can also delete accounts.', ok: ROLE === 'super' },
+  { d: '2026-12-16', t: 'Hold rooms for 24 hours', p: 'Keep beds for one day while the agency decides. They free themselves after 24 hours.', ok: ACTS() && has('rooms') },
+  { d: '2026-12-16', t: 'Sign in with a username', p: 'No email needed to sign in. You can change your username in your account menu.', ok: true },
+].filter(x => x.ok);
+let G_TAB = 'tut';
+SCREENS.guide = async () => {
+  const q = navQ(); if (q === 'access' || q === 'new' || q === 'tut') G_TAB = q;
+  try { localStorage.setItem('bp_wn', WN_VER); } catch (e) {} $('.snav a[data-n=guide] .cnt')?.setAttribute('hidden', '');
+  const T = TUTS(), N = NEWS(), { can, cant } = canList();
+  paint(head('Guide', 'How to use the BECI Integrated System, what is new, and what your account can do.') + `
+    <div class="tool"><div class="seg" id="gtab">${[['tut', 'Tutorials'], ['new', 'What\'s new'], ['access', 'My access']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${G_TAB === k}">${t}${k === 'new' ? `<em>${N.length}</em>` : ''}</button>`).join('')}</div></div>
+    <div id="gout"></div>`);
+  const draw = () => {
+    if (G_TAB === 'tut') $('#gout').innerHTML = `<div class="gtl">${T.map((x, i) => `<details class="gt card" ${i === 0 ? 'open' : ''} style="animation-delay:${i * 50}ms"><summary><span class="gti">${ic(x.ic, '')}</span><span><b>${esc(x.t)}</b><small>${esc(x.sub)} · ${x.steps.length} steps</small></span><i class="chev" aria-hidden="true">›</i></summary>
+      <ol class="gsteps">${x.steps.map(([h, b]) => `<li><b>${esc(h)}</b><p>${b}</p></li>`).join('')}</ol>
+      ${x.go && has(x.go) ? `<div class="acts"><button class="b p" type="button" data-show="${x.id}">Show me ›</button></div>` : ''}</details>`).join('')}</div>`;
+    if (G_TAB === 'new') { const by = {}; N.forEach(n => (by[n.d] = by[n.d] || []).push(n));
+      $('#gout').innerHTML = Object.entries(by).map(([d, L]) => `<section class="card gnew"><h2>${fd(d)}</h2>${L.map(n => `<div class="gn"><span class="gnd" aria-hidden="true">✦</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></div>`).join('')}</section>`).join('') || '<p class="empty">Nothing new for your account.</p>'; }
+    if (G_TAB === 'access') $('#gout').innerHTML = `<section class="card"><div class="acts"><span class="mbav sm">${$('#mbFab .mbav')?.innerHTML || ''}</span><p style="margin:0">You are signed in as <b>${esc($('#accRole').textContent)}</b>.</p></div>
+      <h3 class="gh">Your pages</h3><div class="gpg">${MENU[ROLE].map(k => `<a href="#${k}" class="gpi">${ic(k, '')}<span>${esc(NAMES[k])}</span></a>`).join('')}</div>
+      <h3 class="gh">You can</h3><ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      ${cant.length ? `<h3 class="gh">Not with this account</h3><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <p class="note">Need another page? Ask the Super Admin${ROLE === 'super' ? ' (that is you – use Access in Users & Roles)' : ''}. Help: ${esc(B.support || '')}</p></section>`;
+  };
+  $('#gtab').onclick = e => { const b = e.target.closest('button'); if (!b) return; G_TAB = b.dataset.v; $$('#gtab button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
+  $('#gout').onclick = e => { const b = e.target.closest('[data-show]'); if (!b) return; const t = T.find(x => x.id === b.dataset.show); if (!t) return;
+    if (t.id === 'rooms-add' || t.id === 'prices') SET_TAB = 'rooms';
+    navTo(t.go); if (t.spot) spotlight(t.spot, t.t); };
+  draw();
+};
+/* "Show me": wait for the page, scroll to the thing and pulse it */
+function spotlight(sel, title) {
+  let n = 0; const tick = () => { const el = [...document.querySelectorAll(sel)].find(x => x.offsetParent); if (!el) { if (++n < 25) return setTimeout(tick, 120); return; }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('spot'); void el.offsetWidth; el.classList.add('spot'); setTimeout(() => el.classList.remove('spot'), 4200);
+    notify('Here it is 👇', title, 'info'); };
+  setTimeout(tick, 300);
+}
+
 /* ---------- global clicks ---------- */
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
-  if (g) { const v = g.dataset.go; closeAcc(); if (v === 'pw') return pwSheet(false); if (v === 'un') return unSheet(); if (v === 'help') return helpSheet(); return go(v); }
+  if (g) { const v = g.dataset.go; closeAcc(); if (v === 'pw') return pwSheet(false); if (v === 'un') return unSheet(); if (v === 'photo') return photoSheet(); if (v === 'help') return helpSheet(); return go(v); }
 });
 const acc = $('#accBtn'), accM = $('#accM');
 const closeAcc = () => { accM.hidden = true; acc.setAttribute('aria-expanded', 'false'); };
