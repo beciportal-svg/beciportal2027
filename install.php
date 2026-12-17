@@ -22,7 +22,7 @@ function schema(string $driver): array {
     return [
         "CREATE TABLE IF NOT EXISTS settings (k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT)$t",
         "CREATE TABLE IF NOT EXISTS agencies (id $id, educare_id VARCHAR(60) NULL, name VARCHAR(160) NOT NULL, country VARCHAR(80) NOT NULL DEFAULT '', email VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(60) NOT NULL DEFAULT '', status VARCHAR(16) NOT NULL DEFAULT 'pending', source VARCHAR(16) NOT NULL DEFAULT 'portal', created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE IF NOT EXISTS users (id $id, name VARCHAR(120) NOT NULL, username VARCHAR(160) NULL UNIQUE, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS users (id $id, name VARCHAR(120) NOT NULL, username VARCHAR(160) NULL UNIQUE, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), campus VARCHAR(16) NULL, educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE IF NOT EXISTS courses (id $id, name VARCHAR(120) NOT NULL, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
         "CREATE TABLE IF NOT EXISTS room_types (id $id, campus VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, building VARCHAR(80) NOT NULL DEFAULT '', cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, rooms INT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
         "CREATE TABLE IF NOT EXISTS quotes (id $id, no VARCHAR(20) NOT NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), user_id $ref NULL, campus VARCHAR(16) NOT NULL, course_id $ref NOT NULL, room_type_id $ref NOT NULL, start_date DATE NOT NULL, weeks INT NOT NULL, students INT NOT NULL DEFAULT 1, total DECIMAL(10,2) NOT NULL, created_at DATETIME NOT NULL)$t",
@@ -54,6 +54,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (schema($driver) as $sql) $pdo->exec($sql);
             add_indexes($pdo, $driver);
             add_username($pdo, $driver === 'sqlite');   // tables from an earlier try may not have it yet
+            add_campus($pdo, $driver === 'sqlite');
             $un = clean_username($f('username'));
             /* 2. starting data – only what is not there yet, so a second try after an error works */
             $pdo->beginTransaction();
@@ -61,7 +62,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
             $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
             $set('reg_fee', '100');
-            $set('schema', '3');
+            $set('schema', '4');
             $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
             if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);

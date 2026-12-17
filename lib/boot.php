@@ -7,7 +7,7 @@ define('APP', 'beciportal');
 define('ROOT', dirname(__DIR__));
 define('UPLOADS', ROOT . '/uploads');
 const CAMPUSES = ['EOP', 'City', 'Sparta'];
-const ROLES = ['super' => 'Super Admin', 'sales' => 'Sales manager', 'agent' => 'Agent', 'student' => 'Student'];
+const ROLES = ['super' => 'Super Admin', 'sales' => 'Sales manager', 'director' => 'Campus Director', 'marketing' => 'Marketing Manager', 'agent' => 'Agent', 'student' => 'Student'];
 
 /* ---------- settings (config.php is made once by install.php and is never put in GitHub) ---------- */
 function cfg(?string $k = null) {
@@ -82,7 +82,9 @@ function me(): ?array {
     return $m = $u;
 }
 function is_role(string ...$r): bool { $m = me(); return $m && in_array($m['role'], $r, true); }
-function is_staff(): bool { return is_role('super', 'sales'); }
+function is_staff(): bool { return is_role('super', 'sales', 'director', 'marketing'); }
+/* a Campus Director works on one campus only; '' = every campus */
+function my_campus(?array $m = null): string { $m = $m ?? me(); return $m && $m['role'] === 'director' ? (string)($m['campus'] ?? '') : ''; }
 
 /* ---------- logins: 5 wrong tries = 15 minutes wait for that device/network ---------- */
 function ip(): string { return substr($_SERVER['REMOTE_ADDR'] ?? '0', 0, 64); }
@@ -145,13 +147,20 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 3) return;
+    if ($ver >= 4) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     if ($ver < 2) db()->exec("CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL, beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t");
     if ($ver < 3) { add_username(db(), $sqlite); }
-    setting_set('schema', '3');
+    if ($ver < 4) add_campus(db(), $sqlite);
+    setting_set('schema', '4');
+}
+/* v4: Campus Director accounts belong to one campus */
+function add_campus(PDO $pdo, bool $sqlite): void {
+    $has = $sqlite ? (bool)array_filter($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), fn($c) => $c['name'] === 'campus')
+                   : (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'campus'")->fetchColumn();
+    if (!$has) $pdo->exec('ALTER TABLE users ADD COLUMN campus VARCHAR(16) NULL');
 }
 /* v3: people sign in with a username (an old account's username starts as its email) */
 function add_username(PDO $pdo, bool $sqlite): void {

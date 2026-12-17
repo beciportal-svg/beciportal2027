@@ -10,11 +10,12 @@ header('Cache-Control: no-store');
 function out(array $d): void { header('Content-Type: application/json; charset=utf-8'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE); exit; }
 function fail(string $m, int $code = 400): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'err' => $m], JSON_UNESCAPED_UNICODE); exit; }
 /* need() with no roles = BECI staff and agents only. Students only reach the actions that name 'student'. */
-function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'sales', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
+function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'sales', 'director', 'marketing', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
 function str($k, int $max = 160): string { global $IN; return mb_substr(trim((string)($IN[$k] ?? '')), 0, $max); }
 function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
 if (!installed()) fail('beciportal is not set up yet. Open install.php first.', 503);
+ensure_schema();
 
 $a = (string)($_GET['a'] ?? '');
 $IN = [];
@@ -27,7 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* which students this account may see */
 function scope(array $m, string $alias = 's'): array {
-    return $m['role'] === 'agent' ? ["$alias.agency_id = ?", [(int)$m['agency_id']]] : ['1=1', []];
+    if ($m['role'] === 'agent') return ["$alias.agency_id = ?", [(int)$m['agency_id']]];
+    return ['1=1', []];
 }
 function student_row(int $id, array $m): array {
     [$w, $p] = scope($m);
@@ -37,7 +39,7 @@ function student_row(int $id, array $m): array {
 }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -97,11 +99,11 @@ case 'signup':
     out(['msg' => 'Thank you! BECI will review your request and email you when your account is ready.']);
 
 case 'me':
-    $m = need('super', 'sales', 'agent', 'student');
+    $m = need('super', 'sales', 'director', 'marketing', 'agent', 'student');
     out(boot_data($m));
 
 case 'username_change':
-    $m = need('super', 'sales', 'agent');
+    $m = need('super', 'sales', 'director', 'marketing', 'agent');
     ensure_schema();
     $un = clean_username(str('username'));
     if (!valid_username($un)) fail('Choose a username: 3–40 letters or numbers (dot, dash and underscore are OK, no spaces).');
@@ -111,7 +113,7 @@ case 'username_change':
     out(['msg' => 'Username changed. Use "' . $un . '" next time you sign in.']);
 
 case 'pw_change':
-    $m = need('super', 'sales', 'agent', 'student');
+    $m = need('super', 'sales', 'director', 'marketing', 'agent', 'student');
     if ($m['role'] === 'student' && educare_on()) fail('Students change their password in EduCare.');
     if (!password_verify((string)($IN['old'] ?? ''), $m['hash'])) fail('Your current password is not right.');
     $new = (string)($IN['new'] ?? '');
@@ -134,7 +136,7 @@ case 'home':
         'soon' => $cnt("AND s.status = 'confirmed' AND s.start_date BETWEEN ? AND ?", [today(), date('Y-m-d', strtotime('+30 days'))]),
         'unpaid' => (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
         'unpaidSum' => (float)val("SELECT COALESCE(SUM(total),0) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
-        'agenciesPending' => is_staff() ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
+        'agenciesPending' => is_role('super', 'sales') ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
         'holds' => is_staff() ? (ensure_schema() ?: (int)val("SELECT COUNT(*) FROM holds WHERE status = 'active' AND expires_at > ?", [now()])) : 0,
     ];
     $up = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
@@ -158,7 +160,7 @@ case 'calendar':   // arrivals and departures in one month (Key Schedule)
 /* ---------------- quotations ---------------- */
 case 'quote_calc':
 case 'quote_save':
-    $m = need('agent', 'super', 'sales');
+    $m = need('agent', 'super', 'sales', 'director', 'marketing');
     $campus = str('campus'); $course = int_('course'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $n = max(1, min(30, int_('students') ?: 1));
     if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$course]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$room, $campus])) fail('Please choose campus, course, room and start date.');
     $pr = price($course, $room, $weeks, $n);
@@ -171,7 +173,7 @@ case 'quote_save':
     out(['no' => $no]);
 
 case 'quote_mail':   // email a quotation (saved or estimate) – uses the hosting's mail (PHP mail())
-    $m = need('agent', 'super', 'sales');
+    $m = need('agent', 'super', 'sales', 'director', 'marketing');
     $to = strtolower(str('to'));
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email address.');
     if ((int)val("SELECT COUNT(*) FROM activity WHERE user_id = ? AND what = 'quote_mail' AND created_at > ?", [$m['id'], date('Y-m-d H:i:s', time() - 3600)]) >= 20) fail('You sent many emails in the last hour. Please wait a little.');
@@ -204,19 +206,20 @@ case 'rooms':
 
 /* ---------------- room holds (Sales manager, Super Admin) ---------------- */
 case 'holds':
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'director', 'marketing');
     ensure_schema();
     q("UPDATE holds SET status = 'expired' WHERE status = 'active' AND expires_at <= ?", [now()]);
     $list = all("SELECT h.*, r.name AS room, r.building, r.cap, a.name AS agency, u.name AS by_name FROM holds h JOIN room_types r ON r.id = h.room_type_id LEFT JOIN agencies a ON a.id = h.agency_id LEFT JOIN users u ON u.id = h.created_by
-        WHERE h.status = 'active' OR h.expires_at > ? ORDER BY CASE h.status WHEN 'active' THEN 0 ELSE 1 END, h.expires_at", [date('Y-m-d H:i:s', strtotime('-3 days'))]);
+        WHERE (h.status = 'active' OR h.expires_at > ?) ORDER BY CASE h.status WHEN 'active' THEN 0 ELSE 1 END, h.expires_at", [date('Y-m-d H:i:s', strtotime('-3 days'))]);
     foreach ($list as &$h) $h['left'] = $h['status'] === 'active' ? max(0, strtotime($h['expires_at']) - time()) : 0;
     out(['list' => $list, 'hours' => HOLD_HOURS]);
 
 case 'hold_add':
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'director');
     ensure_schema();
     $campus = str('campus'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $beds = max(1, min(40, int_('beds') ?: 1));
     if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$room, $campus])) fail('Choose campus, room type and dates.');
+    if (my_campus($m) && $campus !== my_campus($m)) fail('You can hold rooms at ' . my_campus($m) . ' Campus only.');
     if ($start < today()) fail('The start date is in the past.');
     $free = free_beds($campus, $room, $start, $weeks);
     if ($free < $beds) fail($free > 0 ? "Only $free bed(s) are free for these dates." : 'No beds are free for these dates.');
@@ -229,27 +232,29 @@ case 'hold_add':
     out(['msg' => "Held $beds bed(s) until " . date('M j, g:i A', strtotime($exp))]);
 
 case 'hold_release':
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'director');
     ensure_schema();
     $h = one("SELECT * FROM holds WHERE id = ? AND status = 'active'", [int_('id')]);
     if (!$h) fail('This hold has already ended.');
+    if (my_campus($m) && $h['campus'] !== my_campus($m)) fail('This hold is at another campus.');
     q("UPDATE holds SET status = 'released' WHERE id = ?", [$h['id']]);
     logit('hold_release', 'hold #' . $h['id']);
     out(['msg' => 'Hold released · the beds are free again']);
 
 /* ---------------- registration (with document upload) ---------------- */
 case 'register':
-    $m = need('agent', 'super', 'sales');
+    $m = need('agent', 'super', 'sales', 'director');
     $aid = $m['role'] === 'agent' ? (int)$m['agency_id'] : int_('agency');
     if (!one("SELECT id FROM agencies WHERE id = ? AND status = 'approved'", [$aid])) fail('Choose the agency for this student.');
     $f = ['name' => mb_strtoupper(str('name', 160)), 'gender' => str('gender', 1), 'dob' => str('dob'), 'nat' => str('nationality', 60), 'pass' => strtoupper(str('passport', 40)),
           'campus' => str('campus'), 'course' => int_('course'), 'room' => int_('room'), 'meal' => str('meal', 40), 'start' => str('start'), 'weeks' => max(1, min(52, int_('weeks')))];
     if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
     if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
+    if (my_campus($m) && $f['campus'] !== my_campus($m)) fail('You can register students for ' . my_campus($m) . ' Campus only.');
     if ($f['start'] < today()) fail('The start date is in the past.');
     /* registering from a hold: that hold's bed is used for this student */
     $hold = null;
-    if (($hid = int_('hold')) && in_array($m['role'], ['super', 'sales'], true)) {
+    if (($hid = int_('hold')) && in_array($m['role'], ['super', 'sales', 'director'], true)) {
         ensure_schema();
         $hold = one("SELECT * FROM holds WHERE id = ? AND status = 'active' AND expires_at > ? AND campus = ? AND room_type_id = ?", [$hid, now(), $f['campus'], $f['room']]);
     }
@@ -315,9 +320,10 @@ case 'doc':   // GET api.php?a=doc&id=… – opens a document for people allowe
     readfile($path); exit;
 
 case 'decide':   // approve or reject a registration
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'director');
     $s = student_row(int_('id'), $m);
     if ($s['status'] !== 'pending') fail('This registration was already decided.');
+    if (my_campus($m) && $s['campus'] !== my_campus($m)) fail('This student is at ' . $s['campus'] . ' Campus. Only that campus (or the Sales manager) can decide.');
     if (str('do') === 'approve') {
         if (free_beds($s['campus'], (int)$s['room_type_id'], $s['start_date'], (int)$s['weeks'], (int)$s['id']) < 1) fail('There are not enough beds for these dates. Add rooms in Admin setup or reject.');
         db()->beginTransaction();
@@ -340,9 +346,9 @@ case 'invoices':
     out(['list' => all("SELECT i.id, i.no, i.issue_date, i.due_date, i.total, i.status, s.name AS student, s.no AS sno, s.campus, a.name AS agency FROM invoices i JOIN students s ON s.id = i.student_id JOIN agencies a ON a.id = i.agency_id WHERE $w ORDER BY i.id DESC LIMIT 500", $p), 'today' => today()]);
 
 case 'invoice_paid':
-    $m = need('super', 'sales');
+    $m = need('super', 'sales', 'director');
     $i = one('SELECT * FROM invoices WHERE id = ?', [int_('id')]);
-    if (!$i) fail('Invoice not found.', 404);
+    if (!$i || (my_campus($m) && val('SELECT campus FROM students WHERE id = ?', [$i['student_id']]) !== my_campus($m))) fail('Invoice not found.', 404);
     $paid = !empty($IN['paid']);
     q('UPDATE invoices SET status = ?, paid_at = ? WHERE id = ?', [$paid ? 'paid' : 'unpaid', $paid ? now() : null, $i['id']]);
     logit($paid ? 'paid' : 'unpaid', $i['no']);
@@ -350,7 +356,7 @@ case 'invoice_paid':
 
 /* ---------------- agencies (staff) ---------------- */
 case 'agencies':
-    need('super', 'sales');
+    need('super', 'sales', 'director', 'marketing');
     out(['list' => all("SELECT a.*, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id) AS students, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id AND s.status = 'pending') AS pending,
         (SELECT COUNT(*) FROM users u WHERE u.agency_id = a.id) AS users, (SELECT u.name FROM users u WHERE u.agency_id = a.id ORDER BY u.id LIMIT 1) AS contact FROM agencies a ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name")]);
 
@@ -522,7 +528,7 @@ case 'setup_save':
 case 'users':
     need('super');
     ensure_schema();
-    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'agent\' THEN 2 ELSE 3 END, a.name, u.name'),
+    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
          'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name")]);
 
 case 'user_add':
@@ -535,12 +541,14 @@ case 'user_add':
     if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
     $aid = $role === 'agent' ? int_('agency') : null;
     if ($role === 'agent' && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) fail('Choose the agency for this agent.');
+    $camp = $role === 'director' ? str('campus') : null;
+    if ($role === 'director' && !in_array($camp, CAMPUSES, true)) fail('Choose the campus for this Campus Director.');
     $eid = $role === 'student' ? str('educare_id', 60) : null;
     if ($role === 'student' && $eid === '') fail('Write the student ID from EduCare (e.g. SB12-19166-26).');
     $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
-    q('INSERT INTO users (name, username, email, role, agency_id, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,?,1,?)', [str('name', 120), $un, $email, $role, $aid, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
+    q('INSERT INTO users (name, username, email, role, agency_id, campus, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)', [str('name', 120), $un, $email, $role, $aid, $camp, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
     logit('user_add', "$un ($role)");
-    out(['temp' => $tmp]);
+    out(['temp' => $tmp, 'username' => $un]);
 
 case 'user_reset':
     $m = need('super');
@@ -548,7 +556,7 @@ case 'user_reset':
     $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
     q('UPDATE users SET hash = ?, must_change = 1, v = v + 1 WHERE id = ?', [password_hash($tmp, PASSWORD_DEFAULT), $u['id']]);
     logit('user_reset', $u['email']);
-    out(['temp' => $tmp]);
+    out(['temp' => $tmp, 'username' => $u['username'] ?? '']);
 
 case 'user_toggle':
     $m = need('super');
@@ -558,6 +566,15 @@ case 'user_toggle':
     q('UPDATE users SET active = ?, v = v + 1 WHERE id = ?', [(int)$u['active'] ? 0 : 1, $u['id']]);
     logit('user_toggle', $u['email']);
     out(['msg' => $u['name'] . ((int)$u['active'] ? ' turned off' : ' turned on')]);
+
+case 'user_delete':   // remove an account for good (their students, quotes and invoices stay)
+    $m = need('super');
+    $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
+    if ((int)$u['id'] === (int)$m['id']) fail('You cannot delete your own account.');
+    if ($u['role'] === 'super' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'super' AND active = 1 AND id <> ?", [$u['id']]) < 1) fail('At least one Super Admin must stay.');
+    q('DELETE FROM users WHERE id = ?', [$u['id']]);
+    logit('user_delete', ($u['username'] ?? $u['email']) . ' (' . $u['role'] . ')');
+    out(['msg' => $u['name'] . ' deleted']);
 
 case 'activity':
     need('super');
