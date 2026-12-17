@@ -4,6 +4,7 @@
    Every change needs the X-CSRF header, and every action checks the role on the server. */
 require __DIR__ . '/lib/boot.php';
 require __DIR__ . '/lib/quote.php';
+require __DIR__ . '/lib/demo.php';
 boot_web();
 header('Cache-Control: no-store');
 
@@ -61,7 +62,7 @@ const ACTION_PAGES = [
     'rooms' => ['rooms', 'register', 'quote'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
     'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
     'register' => ['register'],
-    'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'setup_save' => ['setup'],
+    'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
     'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
 ];
@@ -503,7 +504,7 @@ case 'setup':
     $m = need('super', 'sales', 'director', 'marketing');
     if ($m['role'] !== 'super') out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => '', 'educare' => null]);
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
-         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''),
+         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''), 'demo' => demo_on(),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
 /* Admin Setup saves one thing at a time (automatic saving in the app) */
@@ -566,6 +567,18 @@ case 'setup_sample':
     foreach (all('SELECT id, price_week FROM courses') as $c) if (!(float)$c['price_week']) q('UPDATE courses SET price_week = 300 WHERE id = ?', [$c['id']]);
     logit('setup', 'sample rooms & prices filled');
     out(['msg' => "Done: $n room types now have rooms and prices. You can change any number below."]);
+
+case 'demo_fill':   // testing: agencies, students, invoices, quotes, holds, test accounts and prices
+    $m = need('super');
+    $r = demo_fill((int)$m['id']);
+    logit('demo', 'demo data added');
+    out(['msg' => "Demo data added: {$r['agencies']} agencies, {$r['students']} students, {$r['invoices']} invoices, {$r['quotes']} quotations, {$r['holds']} room holds, {$r['users']} test accounts.", 'pass' => DEMO_PASS]);
+
+case 'demo_clear':
+    need('super');
+    $n = demo_clear();
+    logit('demo', 'demo data removed');
+    out(['msg' => $n ? 'Demo data removed. Your own data and the prices stay.' : 'There is no demo data.']);
 
 case 'setup_save':
     need('super');

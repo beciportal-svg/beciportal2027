@@ -710,7 +710,7 @@ SCREENS.setup = async () => {
       <div class="rtr"><span>Price / week</span><label class="usd">$<input type="number" data-f="wk" min="0" step="1" value="${+r.price_week || ''}" placeholder="0"></label></div>
       <div class="rtf"><span data-total>${r.rooms * r.cap} beds</span><span><input type="text" data-f="building" value="${esc(r.building || '')}" placeholder="Building (optional)" aria-label="Building" class="rtbld"><button type="button" class="lnk rm" data-rm="${r.id}">Remove</button></span></div></div>`;
     $('#spane').innerHTML = `<div class="tool"><div class="seg" id="scamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${SET_CAMP === c}">${c} Campus<em>${d.rooms.filter(r => r.campus === c).length}</em></button>`).join('')}</div>
-      <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button></div>
+      <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button><button class="b p" type="button" id="suDemo">🧪 Demo data</button></div>
       ${Object.entries(groups).map(([g, rs]) => `<h3 class="rtgh">${esc(g ? g.replace(/^EOP /, '') : 'Rooms')}</h3><div class="rtg">${rs.map(card).join('')}</div>`).join('') || '<p class="empty">No room types at this campus yet.</p>'}
       <div class="rtg" style="margin-top:14px"><button type="button" class="rtc add" id="addRoom">＋ Add room type<small>at ${esc(SET_CAMP)} Campus</small></button></div>`;
     $('#spane').className = 'cz cz-' + SET_CAMP;
@@ -730,6 +730,7 @@ SCREENS.setup = async () => {
         try { toast((await api('setup_remove', { kind: 'room', id: +rm.dataset.rm })).msg); d.rooms = d.rooms.filter(r => r.id != rm.dataset.rm); rooms(); lock(); refreshB(); } catch (er) { toast(er.message, 'err'); } return; }
       if (e.target.closest('#addRoom')) { const bld = Object.keys(groups).find(Boolean) || ''; const nr = { campus: SET_CAMP, building: bld, name: 'New room type', cap: 2, rooms: 0, price_week: 0, active: 1 };
         try { const r = await api('setup_item', Object.assign({ kind: 'room', wk: 0 }, nr)); nr.id = r.id; d.rooms.push(nr); rooms(); lock(); refreshB(); const inp = $(`.rtc[data-id="${r.id}"] .rtn`); inp.focus(); inp.select(); } catch (er) { toast(er.message, 'err'); } return; }
+      if (e.target.closest('#suDemo')) return demoSheet(d.demo);
       if (e.target.closest('#suSample')) { if (!await confirmSheet('Fill sample rooms & prices?', 'Every room type at every campus gets 10 rooms and a sample weekly price, so rooms show as available. Numbers you already typed (not 0) stay. Good for testing; change them to the real numbers later.', 'Fill sample values')) return;
         try { toast((await api('setup_sample')).msg); B = await api('me'); SCREENS.setup(); } catch (er) { toast(er.message, 'err'); } }
     };
@@ -951,6 +952,22 @@ function helpSheet() {
     <p class="note">Need help? Email ${esc(B.support || '')}</p>`, '<button class="b p" type="button" data-close>Got it</button>');
 }
 
+
+/* =================== DEMO DATA (testing) =================== */
+function demoSheet(on) {
+  const acc = [['demo.sales', 'Sales manager · Korea, Japan'], ['demo.marketing', 'Marketing Manager'], ['demo.eop', 'Campus Director · EOP'], ['demo.city', 'Campus Director · City'], ['demo.sparta', 'Campus Director · Sparta'],
+    ['demo.agent', 'Agent · Seoul Study Center (Korea)'], ['demo.agent2', 'Agent · Tokyo Bridge Abroad (Japan)'], ['demo.agent3', 'Agent · Saigon English Link (Vietnam)']];
+  const el = sheet('🧪 Demo data for testing', `<p style="margin:0">${on ? 'Demo data is in the system now.' : 'Fill the system with sample data so you can try every page.'} Real data is never touched.</p>
+    <ul class="can" style="margin-top:10px"><li>Prices for every course and room, and 10 rooms per room type (only where they are still 0)</li><li>10 agencies in 8 countries (2 waiting for approval)</li><li>32 students at EOP, City and Sparta: pending, confirmed, rejected, EduCare active and finished</li><li>Invoices: unpaid, paid and past due</li><li>9 saved quotations and 3 room holds</li></ul>
+    <h3 class="gh">Test accounts · password <span class="mono">demo1234</span></h3>
+    <div class="cred">${acc.map(([u, t]) => `<div class="credr"><span>${esc(t)}</span><b>${u}</b><button type="button" class="cpy" data-c="${u}">Copy</button></div>`).join('')}</div>
+    <p class="note" style="margin-top:10px">Remove demo data deletes these agencies, students, invoices, quotations, holds and test accounts – also anything you add for the demo agencies while testing. Prices stay.</p>`,
+    `<button class="b" type="button" data-close>Close</button>${on ? '<button class="b d" type="button" id="dmClr">Remove demo data</button>' : '<button class="b p" type="button" id="dmGo">Fill demo data</button>'}`);
+  $$('.cpy', el).forEach(b => b.onclick = async () => { if (await copyText(b.dataset.c)) { b.textContent = '✓'; setTimeout(() => b.textContent = 'Copy', 1200); } });
+  const go = $('#dmGo', el); if (go) go.onclick = async () => { go.disabled = true; go.textContent = 'Adding…'; try { const r = await api('demo_fill'); closeSheet(); notify('Demo data added 🎉', r.msg, 'ok'); AGS = null; B = await api('me'); refreshCounts(); SCREENS.setup(); } catch (e) { toast(e.message, 'err'); go.disabled = false; go.textContent = 'Fill demo data'; } };
+  const cl = $('#dmClr', el); if (cl) cl.onclick = async () => { if (!await confirmSheet('Remove all demo data?', 'Demo agencies, students, invoices, quotations, holds and test accounts are deleted. Your real data and prices stay.', 'Remove demo data')) return;
+    try { const r = await api('demo_clear'); toast(r.msg); AGS = null; refreshCounts(); SCREENS.setup(); } catch (e) { toast(e.message, 'err'); } };
+}
 
 /* =================== PROFILE PICTURES =================== */
 const avHtml = (u, cls = 'av') => { const n = String(u.name || u.username || '?').trim(); const ini = n.split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';

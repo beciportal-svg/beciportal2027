@@ -737,3 +737,4 @@ tr.rw[data-c] td:first-child{box-shadow:inset 4px 0 0 var(--cc)}
 .phprev.pop{animation:bump .45s var(--spring)}
 .uacts{min-width:200px}.uacts .b{padding:6px 12px;font-size:13px;margin:2px 0}
 @media (max-width:480px){.ttl .ttlb{display:none}.ttl{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:15px}}
+.ttl .ttlb{opacity:1;font-weight:800;font-size:inherit}
