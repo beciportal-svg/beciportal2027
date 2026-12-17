@@ -17,6 +17,7 @@ function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
 if (!installed()) fail('beciportal is not set up yet. Open install.php first.', 503);
 ensure_schema();
+if (in_array($a, ['me', 'home', 'calendar', 'students', 'student', 'invoices', 'agencies', 'rooms', 'holds', 'quote_calc', 'quotes', 'users', 'activity', 'setup', 'sessions', 'ping', 'avatar', 'doc', 'my'], true)) { me(); session_write_close(); }
 
 $a = (string)($_GET['a'] ?? '');
 $IN = [];
@@ -208,7 +209,12 @@ case 'calendar':   // arrivals and departures in one month (Key Schedule)
     $ym = preg_match('/^\d{4}-\d{2}$/', str('month')) ? str('month') : date('Y-m');
     $from = date('Y-m-d', strtotime("$ym-01 -7 days")); $to = date('Y-m-d', strtotime("$ym-01 +1 month +7 days"));
     $base = "SELECT s.id, s.name, s.campus, s.start_date, s.end_date FROM students s WHERE $w AND s.status IN ('pending','confirmed')";
-    out(['arr' => all("$base AND s.start_date BETWEEN ? AND ?", array_merge($p, [$from, $to])), 'dep' => all("$base AND s.end_date BETWEEN ? AND ?", array_merge($p, [$from, $to]))]);
+    $trim = function (array $rows, string $k) { $keep = []; $n = [];
+        foreach ($rows as $r) { $d = $r[$k]; $n[$d] = ($n[$d] ?? 0) + 1; if ($n[$d] <= 5) $keep[] = ['id' => (int)$r['id'], 'name' => $r['name'], 'start_date' => $r['start_date'], 'end_date' => $r['end_date']]; }
+        return [$keep, $n]; };
+    [$arr, $na] = $trim(all("$base AND s.start_date BETWEEN ? AND ? ORDER BY s.start_date, s.name", array_merge($p, [$from, $to])), 'start_date');
+    [$dep, $nd] = $trim(all("$base AND s.end_date BETWEEN ? AND ? ORDER BY s.end_date, s.name", array_merge($p, [$from, $to])), 'end_date');
+    out(['arr' => $arr, 'dep' => $dep, 'na' => $na, 'nd' => $nd]);
 
 /* ---------------- quotations ---------------- */
 case 'quote_calc':
@@ -363,7 +369,13 @@ case 'students':
     if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
     if (in_array($st = str('status'), ['pending', 'confirmed', 'rejected', 'enrolled', 'finished'], true)) { $sql .= ' AND s.status = ?'; $p[] = $st; }
     if (is_staff() && ($ag = int_('agency'))) { $sql .= ' AND s.agency_id = ?'; $p[] = $ag; }
-    out(['list' => all($sql . ' ORDER BY s.id DESC LIMIT 500', $p)]);
+    $order = ' ORDER BY s.id DESC';
+    if (!empty($IN['soon'])) { $sql .= " AND s.status = 'confirmed' AND s.start_date BETWEEN ? AND ?"; array_push($p, today(), date('Y-m-d', strtotime('+30 days'))); $order = ' ORDER BY s.start_date, s.id'; }
+    /* paging: 100 at a time (up to 500), with the real total */
+    $lim = max(1, min(500, int_('limit') ?: 100)); $off = max(0, int_('offset'));
+    $total = (int)val('SELECT COUNT(*) FROM (' . $sql . ') x', $p);
+    $list = all($sql . $order . " LIMIT $lim OFFSET $off", $p);
+    out(['list' => $list, 'total' => $total, 'more' => $off + count($list) < $total, 'next' => $off + count($list)]);
 
 case 'student':
     $m = need();
@@ -446,7 +458,22 @@ case 'decide':   // approve or reject a registration
 case 'invoices':
     $m = need();
     [$w, $p] = $m['role'] === 'agent' ? ['i.agency_id = ?', [(int)$m['agency_id']]] : ['1=1', []];
-    out(['list' => all("SELECT i.id, i.no, i.issue_date, i.due_date, i.total, i.status, s.name AS student, s.no AS sno, s.campus, a.name AS agency FROM invoices i JOIN students s ON s.id = i.student_id JOIN agencies a ON a.id = i.agency_id WHERE $w ORDER BY i.id DESC LIMIT 500", $p), 'today' => today()]);
+    $T = today();
+    /* totals and counts for every invoice, not only the ones on screen */
+    $sum = one("SELECT COUNT(*) AS n_all,
+        SUM(CASE WHEN i.status = 'unpaid' THEN 1 ELSE 0 END) AS n_unpaid, SUM(CASE WHEN i.status = 'unpaid' THEN i.total ELSE 0 END) AS s_unpaid,
+        SUM(CASE WHEN i.status = 'unpaid' AND i.due_date < ? THEN 1 ELSE 0 END) AS n_overdue, SUM(CASE WHEN i.status = 'unpaid' AND i.due_date < ? THEN i.total ELSE 0 END) AS s_overdue,
+        SUM(CASE WHEN i.status = 'paid' THEN 1 ELSE 0 END) AS n_paid, SUM(CASE WHEN i.status = 'paid' THEN i.total ELSE 0 END) AS s_paid FROM invoices i WHERE $w", array_merge([$T, $T], $p));
+    $f = $w; $fp = $p;
+    $tab = str('tab');
+    if ($tab === 'unpaid' || $tab === 'paid') { $f .= ' AND i.status = ?'; $fp[] = $tab; }
+    if ($tab === 'overdue') { $f .= " AND i.status = 'unpaid' AND i.due_date < ?"; $fp[] = $T; }
+    $from = "FROM invoices i JOIN students s ON s.id = i.student_id JOIN agencies a ON a.id = i.agency_id WHERE $f";
+    if (($q = str('q')) !== '') { $from .= ' AND (i.no LIKE ? OR s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($fp, "%$q%", "%$q%", "%$q%", "%$q%"); }
+    $lim = max(1, min(500, int_('limit') ?: 100)); $off = max(0, int_('offset'));
+    $total = (int)val("SELECT COUNT(*) $from", $fp);
+    $list = all("SELECT i.id, i.no, i.issue_date, i.due_date, i.total, i.status, s.name AS student, s.no AS sno, s.campus, a.name AS agency $from ORDER BY i.id DESC LIMIT $lim OFFSET $off", $fp);
+    out(['list' => $list, 'total' => $total, 'more' => $off + count($list) < $total, 'next' => $off + count($list), 'sum' => array_map('floatval', $sum ?: []), 'today' => $T]);
 
 case 'invoice_paid':
     $m = need('super', 'sales', 'president', 'vp', 'director');
@@ -460,8 +487,11 @@ case 'invoice_paid':
 /* ---------------- agencies (staff) ---------------- */
 case 'agencies':
     need('super', 'sales', 'president', 'vp', 'director', 'marketing');
-    out(['list' => all("SELECT a.*, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id) AS students, (SELECT COUNT(*) FROM students s WHERE s.agency_id = a.id AND s.status = 'pending') AS pending,
-        (SELECT COUNT(*) FROM users u WHERE u.agency_id = a.id) AS users, (SELECT u.name FROM users u WHERE u.agency_id = a.id ORDER BY u.id LIMIT 1) AS contact FROM agencies a ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name")]);
+    $list = all("SELECT a.*, COALESCE(sc.n, 0) AS students, COALESCE(sc.p, 0) AS pending, COALESCE(uc.n, 0) AS users, uc.contact FROM agencies a
+        LEFT JOIN (SELECT agency_id, COUNT(*) AS n, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS p FROM students GROUP BY agency_id) sc ON sc.agency_id = a.id
+        LEFT JOIN (SELECT agency_id, COUNT(*) AS n, MIN(name) AS contact FROM users WHERE agency_id IS NOT NULL GROUP BY agency_id) uc ON uc.agency_id = a.id
+        ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name");
+    out(['list' => $list]);
 
 case 'agency_decide':
     $m = need('super', 'sales', 'president', 'vp', 'marketing');

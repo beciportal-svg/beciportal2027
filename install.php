@@ -6,15 +6,6 @@ require __DIR__ . '/lib/boot.php';
 boot_web();
 
 /* indexes: MySQL has no CREATE INDEX IF NOT EXISTS, so they are added only when missing */
-function add_indexes(PDO $pdo, string $driver): void {
-    $want = [['students', 'st_agency', 'agency_id'], ['students', 'st_rooms', 'campus, room_type_id, status'], ['invoices', 'inv_agency', 'agency_id'], ['holds', 'hd_rooms', 'campus, room_type_id, status']];
-    foreach ($want as [$t, $name, $cols]) {
-        if ($driver === 'sqlite') { $pdo->exec("CREATE INDEX IF NOT EXISTS $name ON $t ($cols)"); continue; }
-        $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?');
-        $has->execute([$t, $name]);
-        if (!(int)$has->fetchColumn()) $pdo->exec("CREATE INDEX $name ON $t ($cols)");
-    }
-}
 function schema(string $driver): array {
     $id = $driver === 'sqlite' ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY';
     $ref = $driver === 'sqlite' ? 'INTEGER' : 'INT UNSIGNED';
@@ -66,7 +57,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
             $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
             $set('reg_fee', '100');
-            $set('schema', '8');
+            $set('schema', '9');
             $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
             if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);

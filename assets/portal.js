@@ -319,8 +319,8 @@ async function calendar(ym, sel) {
   box.innerHTML = `<div class="calh"><button type="button" data-cal="${mv(-1)}" aria-label="Previous month">‹</button><b>${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b><button type="button" data-cal="${mv(1)}" aria-label="Next month">›</button></div>
     <div class="cal">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(x => `<span class="h">${x}</span>`).join('')}${cells.map(t => { const k = iso(t), e = by[k]; return `<button type="button" data-day="${k}" class="${t.getMonth() !== m - 1 ? 'o ' : ''}${k === B.today ? 'td ' : ''}${k === sel ? 'on ' : ''}${e && !e.a.length ? 'dep' : ''}" aria-label="${fd(k)}">${t.getDate()}${e ? '<i></i>' : ''}</button>`; }).join('')}</div>
     <div class="cald"><b>${pd(sel).toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' })}</b>
-      <div style="--c:var(--lime)"><i></i>Arrivals (${day.a.length})${day.a.length ? ': ' + day.a.slice(0, 4).map(x => esc(x.name)).join(', ') + (day.a.length > 4 ? '…' : '') : ''}</div>
-      <div style="--c:var(--orange)"><i></i>Departures (${day.d.length})${day.d.length ? ': ' + day.d.slice(0, 4).map(x => esc(x.name)).join(', ') + (day.d.length > 4 ? '…' : '') : ''}</div></div>`;
+      <div style="--c:var(--lime)"><i></i>Arrivals (${(d.na && d.na[sel]) || day.a.length})${day.a.length ? ': ' + day.a.slice(0, 4).map(x => esc(x.name)).join(', ') + (((d.na && d.na[sel]) || day.a.length) > 4 ? '…' : '') : ''}</div>
+      <div style="--c:var(--orange)"><i></i>Departures (${(d.nd && d.nd[sel]) || day.d.length})${day.d.length ? ': ' + day.d.slice(0, 4).map(x => esc(x.name)).join(', ') + (((d.nd && d.nd[sel]) || day.d.length) > 4 ? '…' : '') : ''}</div></div>`;
   box.onclick = e => { const c = e.target.closest('[data-cal]'); if (c) return calendar(c.dataset.cal, c.dataset.cal + '-01'); const b = e.target.closest('[data-day]'); if (b) calendar(b.dataset.day.slice(0, 7), b.dataset.day); };
 }
 
@@ -578,13 +578,20 @@ SCREENS.students = async () => {
     ${ROLE !== 'agent' ? `<select id="sag" aria-label="Agency">${opts([['', 'All agencies'], ...AGS.map(a => [a.id, a.name])], SF.agency)}</select>` : ''}</div>
   ${SF.soon ? '<p class="note" style="margin:-6px 0 12px">Showing confirmed students arriving in the next 30 days. <button class="lnk" id="clrSoon">Show all</button></p>' : ''}
   <section class="card"><div id="sout"><div class="sk"></div></div></section>`);
+  let seq = 0;
   const load = async () => {
+    const my = ++seq;
     try {
-      let { list } = await api('students', SF);
-      if (!$('#sout')) return;
-      if (SF.soon) { const t = B.today, lim = iso(new Date(Date.now() + 30 * 864e5)); list = list.filter(s => s.start_date && s.start_date >= t && s.start_date <= lim).sort((a, b) => a.start_date.localeCompare(b.start_date)); }
-      $('#sout').innerHTML = `<p class="note" style="margin-bottom:8px">${list.length} student${list.length === 1 ? '' : 's'}</p>` + studentTable(list, false);
-    } catch (e) { $('#sout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+      const d = await api('students', { ...SF, limit: 100, offset: 0 });
+      if (!$('#sout') || my !== seq) return;
+      const all = d.list.slice();
+      const draw = () => { $('#sout').innerHTML = `<p class="note" style="margin-bottom:8px">${d.total.toLocaleString()} student${d.total === 1 ? '' : 's'}${all.length < d.total ? ` · showing ${all.length.toLocaleString()}` : ''}</p>` + studentTable(all, false); };
+      draw();
+      let more = d.more, next = d.next;
+      const page = async () => { const x = await api('students', { ...SF, limit: 100, offset: next }); if (my !== seq || !$('#sout')) return; all.push(...x.list); more = x.more; next = x.next;
+        const y = scrollY; draw(); scrollTo(0, y); moreRow($('#sout'), more, d.total - all.length, page); };
+      moreRow($('#sout'), more, d.total - all.length, page);
+    } catch (e) { if (my === seq && $('#sout')) $('#sout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
   $('#sq').addEventListener('input', debounce(() => { SF.q = $('#sq').value; load(); }, 300));
   $('#sseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SF.status = b.dataset.v; SF.soon = false; $$('#sseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); });
@@ -594,6 +601,16 @@ SCREENS.students = async () => {
   $('#clrSoon')?.addEventListener('click', () => { SF.soon = false; SF.status = ''; navTo('students', true); });
   load();
 };
+
+/* ---------- paging: "Load more" button that also triggers itself when it comes into view ---------- */
+function moreRow(box, more, left, load) {
+  box.querySelector('.morew')?.remove(); if (!more) return;
+  box.insertAdjacentHTML('beforeend', `<div class="morew"><button class="b" type="button">Load more <em>${left.toLocaleString()} more</em></button></div>`);
+  const w = box.querySelector('.morew'), b = w.querySelector('button'); let busy = false;
+  const go = async () => { if (busy) return; busy = true; b.disabled = true; b.innerHTML = '<span class="spin"></span> Loading…'; try { await load(); } catch (e) { toast(e.message, 'err'); b.disabled = false; busy = false; b.textContent = 'Try again'; } };
+  b.onclick = go;
+  if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '400px' }); io.observe(w); }
+}
 
 /* ---------- one student (sheet) ---------- */
 async function studentSheet(id) {
@@ -633,26 +650,34 @@ view.addEventListener('click', e => {
 let IF = '';
 SCREENS.invoices = async () => {
   const hq = navQ(); if (hq) IF = hq;
-  const { list, today } = await api('invoices');
+  const first = await api('invoices', { tab: IF, limit: 100 });
+  const S = first.sum || {}, today = first.today;
+  let list = first.list, more = first.more, next = first.next, total = first.total, IQ = '', seq = 0;
   const st = i => i.status === 'unpaid' && i.due_date < today ? 'overdue' : i.status;
-  const sum = k => list.filter(i => k === 'overdue' ? st(i) === 'overdue' : i.status === k).reduce((a, i) => a + Number(i.total), 0);
+  const sum = k => S['s_' + k] || 0;
+  const cnt = k => S[k ? 'n_' + k : 'n_all'] || 0;
   const staff = ROLE !== 'agent';
   paint(head('Invoices', staff ? 'Issued automatically when a registration is approved. Mark them paid when the money arrives.' : 'BECI issues an invoice as soon as a registration is approved. Open one to print or save it as PDF.') + `
   <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
     <div class="kpi" style="--c:#e8762c"><i>${ic('card', '')}</i><b>${usd(sum('unpaid'))}</b><span>Unpaid</span></div>
     <div class="kpi" style="--c:#c62828"><i>${ic('clock', '')}</i><b>${usd(sum('overdue'))}</b><span>Past due date</span></div>
     <div class="kpi" style="--c:#00873F"><i>${ic('check', '')}</i><b>${usd(sum('paid'))}</b><span>Paid</span></div></div>
-  <div class="tool"><div class="seg" id="iseg">${[['', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Past due'], ['paid', 'Paid']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${IF === v}">${t}<em>${v ? list.filter(i => v === 'overdue' ? st(i) === 'overdue' : i.status === v).length : list.length}</em></button>`).join('')}</div></div>
+  <div class="tool"><div class="seg" id="iseg">${[['', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Past due'], ['paid', 'Paid']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${IF === v}">${t}<em>${cnt(v).toLocaleString()}</em></button>`).join('')}</div>
+    <label class="search">${ic('search', '')}<input type="search" id="iq" placeholder="Search invoice, student or agency"></label></div>
   <section class="card"><div id="iout"></div></section>`);
   const draw = () => {
-    const L = list.filter(i => !IF || (IF === 'overdue' ? st(i) === 'overdue' : i.status === IF));
+    const L = list;
     $('#iout').innerHTML = L.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Invoice no.</th><th>Student</th>${staff ? '<th>Agency</th>' : ''}<th>Issued</th><th>Due</th><th class="r">Amount · status</th><th></th></tr></thead><tbody>
       ${L.map(i => `<tr><td class="nw mono hide-m"><a href="invoice.php?id=${i.id}" target="_blank" rel="noopener">${esc(i.no)}</a></td><td><b>${esc(i.student)}</b><small class="icell">${esc(i.sno)} ${camp(i.campus)}</small></td>${staff ? `<td class="m2">${esc(i.agency)}</td>` : ''}
         <td class="nw hide-m">${fds(i.issue_date)}</td><td class="nw m2">Due ${fd(i.due_date)}</td><td class="r mr"><b>${usd(i.total)}</b><br>${pill(st(i))}</td>
         <td class="nw m2"><a class="b" href="invoice.php?id=${i.id}" target="_blank" rel="noopener">Open</a> ${ACTS() ? `<button class="b" type="button" data-paid="${i.id}" data-p="${i.status === 'paid' ? 0 : 1}">${i.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : `<p class="empty">${list.length ? 'No invoices with this status.' : 'No invoices yet. They appear when BECI approves a registration.'}</p>`;
+      : `<p class="empty">${cnt('') ? (IQ ? 'No invoice matches.' : 'No invoices with this status.') : 'No invoices yet. They appear when BECI approves a registration.'}</p>`;
+    if (L.length) $('#iout').insertAdjacentHTML('afterbegin', `<p class="note" style="margin-bottom:8px">${total.toLocaleString()} invoice${total === 1 ? '' : 's'}${L.length < total ? ` · showing ${L.length.toLocaleString()}` : ''}</p>`);
+    moreRow($('#iout'), more, total - list.length, async () => { const my = seq, x = await api('invoices', { tab: IF, q: IQ, limit: 100, offset: next }); if (my !== seq) return; list = list.concat(x.list); more = x.more; next = x.next; const y = scrollY; draw(); scrollTo(0, y); });
   };
-  $('#iseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; IF = b.dataset.v; $$('#iseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+  const reload = async () => { const my = ++seq; const x = await api('invoices', { tab: IF, q: IQ, limit: 100 }); if (my !== seq || !$('#iout')) return; list = x.list; more = x.more; next = x.next; total = x.total; draw(); };
+  $('#iq').addEventListener('input', debounce(() => { IQ = $('#iq').value.trim(); reload().catch(e => toast(e.message, 'err')); }, 300));
+  $('#iseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; IF = b.dataset.v; $$('#iseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); reload().catch(er => toast(er.message, 'err')); });
   $('#iout').addEventListener('click', async e => { const b = e.target.closest('[data-paid]'); if (!b) return; b.disabled = true; try { const r = await api('invoice_paid', { id: +b.dataset.paid, paid: b.dataset.p === '1' }); toast(r.msg); refreshCounts(); SCREENS.invoices(); } catch (er) { toast(er.message, 'err'); b.disabled = false; } });
   draw();
 };
@@ -660,7 +685,7 @@ SCREENS.invoices = async () => {
 /* ---------- Approvals (staff) ---------- */
 let APC = null;
 SCREENS.approvals = async () => {
-  const [{ list }, ag] = await Promise.all([api('students', { status: 'pending' }), api('agencies')]);
+  const [{ list }, ag] = await Promise.all([api('students', { status: 'pending', limit: 500 }), api('agencies')]);
   if (APC === null) APC = MYC().length > 0;
   const mine = x => !APC || inMyC(x);
   const allPending = list.length; list.splice(0, list.length, ...list.filter(x => mine(x.country)));

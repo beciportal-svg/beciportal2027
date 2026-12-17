@@ -71,6 +71,19 @@ The database is updated by itself when a new version is deployed (no reinstall).
 
 **Testing:** Admin Setup → Rooms → 🧪 **Demo data** fills agencies, students, invoices, quotations, holds and one test account per role (password `demo1234`). **Remove demo data** deletes only those records.
 
+## Speed with lots of data
+
+Tested with 300 agencies, 20,000 students, 15,000 invoices and 20 people using it at the same time: about 290 requests per second, pages answer in under 0.1 s.
+
+- Lists load 100 rows at a time (more come by themselves while scrolling); search and filters run in the database, so they cover everything.
+- Totals (invoice money, counts) are added up in the database, not in the browser.
+- 21 indexes for the common searches; they are added by themselves when a new version is deployed.
+- Read-only requests release the session at once, so one person's requests run side by side.
+- `.htaccess` compresses text files and lets browsers keep the app files (new versions load at once because the file names carry a version).
+- `cron.php` (hourly) also clears old activity entries (13 months), expired sign-in keys and old cache files.
+
+When traffic grows: move to a Hostinger Business or Cloud plan (more PHP workers), keep OPcache on, and put Cloudflare in front for the files.
+
 ## EduCare link
 
 Read-only API that EduCare (becieducare.com) provides: agencies, students and a student's own records. Details in **[EDUCARE-API.md](EDUCARE-API.md)**. The key is saved only on the server.

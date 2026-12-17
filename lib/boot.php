@@ -78,6 +78,32 @@ function boot_web(): void {
     }
     if (empty($_SESSION['uid'])) remember_login();
 }
+/* ---------- indexes: let the database find rows without reading whole tables ---------- */
+const INDEXES = [
+    ['students', 'st_agency', 'agency_id, status'], ['students', 'st_rooms', 'campus, room_type_id, status, start_date, end_date'],
+    ['students', 'st_status', 'status, start_date'], ['students', 'st_end', 'status, end_date'], ['students', 'st_created', 'created_at'],
+    ['students', 'st_name', 'name'], ['students', 'st_educare', 'educare_id'],
+    ['invoices', 'inv_agency', 'agency_id, status'], ['invoices', 'inv_student', 'student_id'], ['invoices', 'inv_status', 'status, due_date'],
+    ['holds', 'hd_rooms', 'campus, room_type_id, status'], ['holds', 'hd_expire', 'status, expires_at'],
+    ['quotes', 'q_agency', 'agency_id'], ['documents', 'doc_student', 'student_id'], ['users', 'u_agency', 'agency_id'],
+    ['activity', 'act_user', 'user_id, what, created_at'], ['activity', 'act_time', 'created_at'], ['tokens', 'tok_user', 'user_id'],
+    ['agencies', 'ag_status', 'status, name'], ['agencies', 'ag_educare', 'educare_id'],
+];
+function add_indexes(PDO $pdo, string $driver): void {
+    foreach (INDEXES as [$t, $name, $cols]) {
+        try {
+            if ($driver === 'sqlite') { $pdo->exec("CREATE INDEX IF NOT EXISTS $name ON $t ($cols)"); continue; }
+            $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?');
+            $has->execute([$t, $name]);
+            if ((int)$has->fetchColumn()) { /* rebuild an old, narrower index of the same name */
+                $cnt = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?'); $cnt->execute([$t, $name]);
+                if ((int)$cnt->fetchColumn() === count(explode(',', $cols))) continue;
+                $pdo->exec("DROP INDEX $name ON $t");
+            }
+            $pdo->exec("CREATE INDEX $name ON $t ($cols)");
+        } catch (Throwable $e) { /* an index that cannot be made is skipped; the system still works */ }
+    }
+}
 /* ---------- remember me: a 30-day token for one device (stored hashed, swapped on every use) ---------- */
 const IDLE_MIN = 30; const REMEMBER_DAYS = 30;
 function rm_cookie(string $val, int $until): void {
@@ -197,7 +223,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 8) return;
+    if ($ver >= 9) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -208,7 +234,8 @@ function ensure_schema(): void {
     if ($ver < 6) add_col(db(), $sqlite, 'users', 'pages', 'VARCHAR(300) NULL');
     if ($ver < 7) add_col(db(), $sqlite, 'users', 'photo', 'VARCHAR(40) NULL');
     if ($ver < 8) db()->exec("CREATE TABLE IF NOT EXISTS tokens (id $id, user_id $ref NOT NULL, selector VARCHAR(32) NOT NULL UNIQUE, vhash VARCHAR(64) NOT NULL, uv INT NOT NULL DEFAULT 1, ua VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, last_used DATETIME NULL)$t");
-    setting_set('schema', '8');
+    if ($ver < 9) { if ($sqlite) foreach (['st_agency', 'st_rooms', 'inv_agency', 'hd_rooms'] as $old) db()->exec("DROP INDEX IF EXISTS $old"); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
+    setting_set('schema', '9');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
