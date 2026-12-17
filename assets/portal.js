@@ -146,7 +146,7 @@ async function start() {
   buildNav();
   themeInit(); idleWatch();
   try { history.replaceState({ v: NAVV }, '', location.pathname + location.search); } catch (e) {}
-  addEventListener('popstate', e => { NAVV = (e.state && e.state.v) || 'home'; try { sessionStorage.setItem('bp_view', NAVV); } catch (er) {} document.dispatchEvent(new Event('bp:nav')); route(); });
+  addEventListener('popstate', e => { NAV_DIR = -1; NAVV = (e.state && e.state.v) || 'home'; try { sessionStorage.setItem('bp_view', NAVV); } catch (er) {} document.dispatchEvent(new Event('bp:nav')); route(); });
   /* every in-app link (#page) changes page without showing it in the address bar */
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || a.getAttribute('href').length < 2 || e.ctrlKey || e.metaKey) return; e.preventDefault(); navTo(a.getAttribute('href').slice(1)); }, true);
   route();
@@ -187,9 +187,11 @@ function route() {
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === k));
   document.title = NAMES[k] + ' · BECI Integrated System';
-  view.innerHTML = '<div class="sk"></div><div class="sk" style="height:260px"></div>';
-  scrollTo(0, 0);
-  ((ROLE === 'student' ? SCREENS['s_' + k] : SCREENS[k]) || SCREENS.home)().catch(e => { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
+  ENTER = true; navPill();
+  /* keep the old page (dimmed) while the new one loads; a placeholder appears only if loading is slow */
+  view.classList.add('busy'); clearTimeout(SKT);
+  SKT = setTimeout(() => { if (ENTER) { view.innerHTML = '<div class="sk"></div><div class="sk" style="height:260px"></div>'; view.classList.remove('busy'); scrollTo(0, 0); } }, 320);
+  ((ROLE === 'student' ? SCREENS['s_' + k] : SCREENS[k]) || SCREENS.home)().catch(e => { clearTimeout(SKT); ENTER = false; view.classList.remove('busy'); view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(e.message)}</p><button class="b" onclick="location.reload()">Reload</button></div>`; });
 }
 const go = k => navTo(k);
 const head = (t, p, right = '') => `<header class="ph"><div><h1>${esc(t)}</h1>${p ? `<p>${esc(p)}</p>` : ''}</div>${right ? `<div class="pact">${right}</div>` : ''}</header>`;
@@ -209,7 +211,27 @@ function todos(d) {
   return T;
 }
 const todoList = T => T.map(t => `<a class="todo" href="#${t.go === 'pw' ? 'home' : t.go}" ${t.go === 'pw' ? 'data-go="pw"' : ''} style="--c:${t.c}"><i>${ic(t.i, '')}</i><span>${esc(t.t)}</span><b style="${t.n ? '' : 'color:var(--soft)'}">${t.n}</b></a>`).join('');
-const paint = html => { view.innerHTML = `<div class="vin">${html}</div>`; };
+/* paint a page. A real page change slides in (forward from the right, back from the left);
+   a refresh of the same page (after saving, filtering…) just swaps the content without any animation, so nothing blinks. */
+let ENTER = false, NAV_DIR = 1, SKT = 0;
+const paint = html => {
+  clearTimeout(SKT); const enter = ENTER; ENTER = false; view.classList.remove('busy');
+  const y = scrollY;
+  view.innerHTML = `<div class="vin${enter && !RMO() ? ' enter ' + (NAV_DIR < 0 ? 'back' : 'fwd') : ''}">${html}</div>`;
+  if (enter) { scrollTo(0, 0); NAV_DIR = 1; } else if (Math.abs(scrollY - y) > 2) scrollTo(0, y);
+};
+const RMO = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* sidebar: one highlight that glides to the chosen page */
+function navPill() {
+  const nav = $('#nav'); if (!nav) return; const a = nav.querySelector('a[aria-current=page]');
+  let p = nav.querySelector(':scope>.navpill'); const fresh = !p;
+  if (!p) { p = document.createElement('i'); p.className = 'navpill'; p.setAttribute('aria-hidden', 'true'); nav.prepend(p); }
+  if (!a || !a.offsetHeight) { p.style.opacity = 0; return; }
+  if (fresh) p.style.transition = 'none';
+  p.style.opacity = 1; p.style.height = a.offsetHeight + 'px'; p.style.width = a.offsetWidth + 'px'; p.style.transform = `translate(${a.offsetLeft}px,${a.offsetTop}px)`;
+  nav.classList.add('pillon'); if (fresh) requestAnimationFrame(() => requestAnimationFrame(() => { p.style.transition = ''; }));
+}
+addEventListener('resize', () => requestAnimationFrame(navPill));
 
 /* ---------- sheet (dialog) ---------- */
 const dlg = $('#dlg');
@@ -220,15 +242,26 @@ async function copyText(t) {
 }
 function sheet(title, body, foot = '') {
   $('#dlgBody').innerHTML = `<div class="dh"><b>${esc(title)}</b><button type="button" class="x" data-close aria-label="Close">×</button></div><div class="db">${body}</div>${foot ? `<div class="df">${foot}</div>` : ''}`;
+  clearTimeout(dlg._ct); dlg.classList.remove('closing'); dlg.style.transform = '';
   if (!dlg.open) dlg.showModal();
   return $('#dlgBody');
 }
-const closeSheet = () => dlg.open && dlg.close();
+/* closing slides/fades out first (down on phones, like iOS sheets) */
+const closeSheet = () => { if (!dlg.open || dlg.classList.contains('closing')) return; if (RMO()) return dlg.close();
+  dlg.classList.add('closing'); clearTimeout(dlg._ct); dlg._ct = setTimeout(() => { dlg.classList.remove('closing'); dlg.style.transform = ''; if (dlg.open) dlg.close(); }, 260); };
+dlg.addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
+/* phones: drag the sheet down to close it */
+(() => { let y0 = null, dy = 0, t0 = 0;
+  dlg.addEventListener('pointerdown', e => { if (!matchMedia('(max-width:640px)').matches || !e.target.closest('.dh') || e.target.closest('button')) return; y0 = e.clientY; dy = 0; t0 = Date.now(); dlg.style.transition = 'none'; });
+  addEventListener('pointermove', e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); dlg.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  addEventListener('pointerup', () => { if (y0 == null) return; y0 = null; dlg.style.transition = ''; const fast = dy > 40 && Date.now() - t0 < 250;
+    if (dy > 110 || fast) closeSheet(); else dlg.style.transform = ''; });
+})();
 dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) closeSheet(); });
 
 /* ---------- light / dark mode ---------- */
 const TH_ICON = { auto: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/>', light: '<circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/>', dark: '<path d="M15.8 12.6A6.6 6.6 0 0 1 7.4 4.2a6.6 6.6 0 1 0 8.4 8.4z"/>' };
-function themeSet(t) { const r = document.documentElement; r.classList.add('thx'); clearTimeout(themeSet.t); themeSet.t = setTimeout(() => r.classList.remove('thx'), 450); if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); try { localStorage.setItem('bp_theme', t); } catch (e) {}
+function themeSet(t) { if (document.startViewTransition && !RMO() && themeSet.ready) { themeSet.ready = false; document.startViewTransition(() => themeSet(t)).finished.finally(() => { themeSet.ready = true; }); return; } const r = document.documentElement; if (!document.startViewTransition) { r.classList.add('thx'); clearTimeout(themeSet.t); themeSet.t = setTimeout(() => r.classList.remove('thx'), 450); } if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); try { localStorage.setItem('bp_theme', t); } catch (e) {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0f1113' : '#ffffff';
   $$('#thm button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); }
 function themeInit() { const box = $('#thm'); if (!box) return; let t = 'auto'; try { t = localStorage.getItem('bp_theme') || 'auto'; } catch (e) {}
@@ -236,7 +269,7 @@ function themeInit() { const box = $('#thm'); if (!box) return; let t = 'auto'; 
   box.onclick = e => { let b = e.target.closest('button'); if (!b) return;
     /* on phones only the current mode shows: a tap moves to the next one (auto → light → dark) */
     if (matchMedia('(max-width:640px)').matches) { const order = ['auto', 'light', 'dark'], cur = (box.querySelector('[aria-pressed=true]') || b).dataset.t; b = box.querySelector(`[data-t="${order[(order.indexOf(cur) + 1) % 3]}"]`); }
-    themeSet(b.dataset.t); notify(b.title.split(' (')[0] + ' mode', '', 'info'); }; themeSet(t); }
+    themeSet(b.dataset.t); notify(b.title.split(' (')[0] + ' mode', '', 'info'); }; themeSet(t); themeSet.ready = true; }
 /* Mabi steps aside while you scroll on a phone */
 (() => { let t; addEventListener('scroll', () => { document.body.classList.add('scrolling'); clearTimeout(t); t = setTimeout(() => document.body.classList.remove('scrolling'), 450); }, { passive: true }); })();
 
@@ -1285,6 +1318,7 @@ start();
 (() => {
   const SEL = '.b,.seg button,.snav a,.tabbar button,.chipb,.cpy,.qa,.ib,.accb,.stp button';
   document.addEventListener('pointerdown', e => {
+    return; /* Apple-style press (CSS :active) is used instead of ripples */
     const t = e.target.closest(SEL); if (!t || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
     const r = t.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2.2, i = document.createElement('span');
     i.className = 'rip'; i.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;

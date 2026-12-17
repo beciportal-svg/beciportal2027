@@ -995,3 +995,71 @@ body.scrolling .mbfab{opacity:.25;transform:scale(.85);pointer-events:none}
 .mngi i{font-style:normal;color:var(--soft);font-size:20px}
 .mngi.d b{color:var(--red)}.mngi.d:hover{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
 @media (max-width:760px){.t.stack td.m2:has(>.dash:only-child){display:none}.t.stack td.uacts{text-align:start}}
+
+/* =====================================================================
+   MOTION v3 – Apple style, no flicker
+   · content never replays an entrance when it is refreshed
+   · a real page change slides in once (forward → from the right, back → from the left)
+   · iOS curve: cubic-bezier(.32,.72,0,1)
+   ===================================================================== */
+:root{--ios:cubic-bezier(.32,.72,0,1);--ios-out:cubic-bezier(.4,0,1,1)}
+/* 1. no entrance replays on refresh */
+.card,.rk,.ph,.gt,.gn.card,.gpc,.gitem,.rolesbox .g4,.gpanel .gsteps li,.gt[open] .gsteps li,.vin,.vin>*,.csum,.qa a,.kpi,.rtc{animation:none!important}
+/* 2. page change: one smooth slide + fade of the whole page */
+#view{transition:opacity .2s ease}
+#view.busy{opacity:.55;pointer-events:none}
+.vin.enter{animation:pgIn .5s var(--ios) both!important}
+.vin.enter.back{animation-name:pgBack!important}
+@keyframes pgIn{from{opacity:0;transform:translate3d(22px,0,0)}to{opacity:1;transform:none}}
+@keyframes pgBack{from{opacity:0;transform:translate3d(-22px,0,0)}to{opacity:1;transform:none}}
+/* phones: same push, a bit shorter */
+@media (max-width:640px){.vin.enter{animation-duration:.42s!important}@keyframes pgIn{from{opacity:0;transform:translate3d(28px,0,0)}to{opacity:1;transform:none}}@keyframes pgBack{from{opacity:0;transform:translate3d(-28px,0,0)}to{opacity:1;transform:none}}}
+/* a panel that changes on purpose (Guide topic) only cross-fades */
+.gpanel.swap{animation:fadeIn .28s ease both!important}
+@keyframes fadeIn{from{opacity:0}}
+/* 3. press: shrink a little and spring back (no ripples) */
+.rip{display:none!important}
+:where(.b,.ib,.accb,.chipb,.cpy,.seg button,.pick button,.tabbar button,.gitem,.mngi,.gpc,.qa a,.rk,.csum,.avbtn,.pfav,.thm button,.gnext,.lnk){transition:transform .5s var(--ios),background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .25s ease,opacity .2s ease;-webkit-tap-highlight-color:transparent}
+:where(.b,.ib,.accb,.chipb,.cpy,.thm button,.avbtn,.pfav,.lnk):active{transform:scale(.95);transition-duration:.1s}
+:where(.seg button,.pick button,.tabbar button):active{transform:scale(.94);transition-duration:.1s}
+:where(.gitem,.mngi,.gpc,.qa a,.rk,.csum,.gnext):active{transform:scale(.98);transition-duration:.12s}
+.snav a:active{transform:scale(.97);transition:transform .1s}
+.b.p:active{filter:brightness(.94)}
+/* 4. sidebar: one highlight glides between items */
+#nav{position:relative}
+#nav .navpill{position:absolute;left:0;top:0;z-index:0;border-radius:14px;background:linear-gradient(135deg,#86d556,#4fa82a);box-shadow:0 10px 24px rgba(108,191,60,.32),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .55s var(--ios),height .55s var(--ios),width .55s var(--ios),opacity .25s;pointer-events:none}
+#nav a{position:relative;z-index:1}
+#nav.pillon a[aria-current=page]{background:none!important;box-shadow:none!important}
+/* 5. tab bar (phones): the chosen icon lifts softly */
+.tabbar button svg{transition:transform .45s var(--ios)}
+.tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
+/* 6. frosted glass bars, a bit more like iOS */
+.top{background:color-mix(in srgb,var(--topbg,var(--card)) 78%,transparent)!important;-webkit-backdrop-filter:saturate(1.8) blur(20px)!important;backdrop-filter:saturate(1.8) blur(20px)!important}
+body.hastab .tabbar{background:color-mix(in srgb,var(--card) 76%,transparent)!important;-webkit-backdrop-filter:saturate(1.8) blur(22px)!important;backdrop-filter:saturate(1.8) blur(22px)!important}
+/* 7. sheets: desktop – zoom in like macOS; phone – slide up from the bottom like iOS */
+dialog[open]{animation:dlgIn .38s var(--ios) both!important}
+dialog[open]::backdrop{animation:fade .3s ease both;background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+dialog.closing{animation:dlgOut .24s var(--ios-out) both!important}
+dialog.closing::backdrop{animation:fadeOut .24s ease both}
+@keyframes dlgIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes dlgOut{to{opacity:0;transform:scale(.97)}}
+dialog{transition:transform .45s var(--ios)}
+@media (max-width:640px){
+  dialog[open]{animation:shUp .5s var(--ios) both!important}
+  dialog.closing{animation:shDown .26s var(--ios-out) both!important}
+  @keyframes shUp{from{transform:translate3d(0,100%,0)}to{transform:none}}
+  @keyframes shDown{to{transform:translate3d(0,100%,0)}}
+  #dlgBody .dh{position:relative;padding-top:22px;touch-action:none;cursor:grab}
+  #dlgBody .dh::before{content:"";position:absolute;left:50%;top:8px;width:38px;height:5px;margin-left:-19px;border-radius:99px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
+}
+/* 8. menus and the phone drawer use the same curve */
+.accm:not([hidden]){animation:menuIn .32s var(--ios) both!important;transform-origin:top right}
+@keyframes menuIn{from{opacity:0;transform:scale(.92) translateY(-4px)}to{opacity:1;transform:none}}
+@media (max-width:1024px){.side{transition:transform .5s var(--ios)!important}}
+/* 9. light ↔ dark: cross-fade of the whole screen (browsers with View Transitions) */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.38s;animation-timing-function:ease}
+/* 10. respect "reduce motion" */
+@media (prefers-reduced-motion:reduce){.vin.enter,dialog[open],dialog.closing,.accm:not([hidden]){animation:none!important}#nav .navpill{transition:none}}
+/* loading placeholders show only when loading is slow (no grey flash on fast loads) */
+.sk{opacity:0;animation:skShow .25s ease .28s forwards,skm 1.4s linear infinite!important}
+@keyframes skShow{to{opacity:1}}
