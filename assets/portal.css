@@ -662,3 +662,31 @@ body.ro-ag2 #imp,body.ro-ag2 #addAg,body.ro-ag2 [data-edit],body.ro-ag2 [data-do
 .pgi:hover{background:color-mix(in srgb,var(--chip) 70%,var(--g) 8%)}
 .pgi>span:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.pgi svg{width:19px;height:19px;color:var(--soft)}
 .pgi.lock{opacity:.7;cursor:default}
+
+/* ===== Campus colours (official): EOP green · Sparta maroon · City navy ===== */
+:root{--eop:#008F4A;--sparta:#5A0107;--city:#001C47;--eop-x:#007a3f;--sparta-x:#5A0107;--city-x:#001C47;--eop-t:#e2f3ea;--sparta-t:#f6e4e5;--city-t:#e2e8f3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--eop:#0aa65a;--sparta:#9a1f2b;--city:#2a5bb0;--eop-x:#4ade94;--sparta-x:#ff8f98;--city-x:#8fb4ff;--eop-t:rgba(10,166,90,.16);--sparta-t:rgba(214,60,74,.16);--city-t:rgba(70,130,240,.16)}}
+:root[data-theme=dark]{--eop:#0aa65a;--sparta:#9a1f2b;--city:#2a5bb0;--eop-x:#4ade94;--sparta-x:#ff8f98;--city-x:#8fb4ff;--eop-t:rgba(10,166,90,.16);--sparta-t:rgba(214,60,74,.16);--city-t:rgba(70,130,240,.16)}
+/* chips */
+.cp{display:inline-flex;align-items:center;gap:6px;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.cp::before{content:"";width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.85)}
+.cp.EOP{background:var(--eop)}.cp.Sparta{background:var(--sparta)}.cp.City{background:var(--city)}
+/* campus tabs and pickers get a coloured dot, and the chosen one takes the campus colour */
+#scamp button[data-v]::before,.pick[data-pick=campus] button::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:7px;vertical-align:1px;background:var(--cc)}
+#scamp button[data-v=EOP],.pick[data-pick=campus] button[data-v=EOP],.cz-EOP,[data-c=EOP]{--cc:var(--eop);--cx:var(--eop-x);--ct:var(--eop-t)}
+#scamp button[data-v=Sparta],.pick[data-pick=campus] button[data-v=Sparta],.cz-Sparta,[data-c=Sparta]{--cc:var(--sparta);--cx:var(--sparta-x);--ct:var(--sparta-t)}
+#scamp button[data-v=City],.pick[data-pick=campus] button[data-v=City],.cz-City,[data-c=City]{--cc:var(--city);--cx:var(--city-x);--ct:var(--city-t)}
+#scamp button[data-v][aria-pressed=true]{color:var(--cx)}
+#scamp button[data-v][aria-pressed=true] em{color:var(--cx)}
+.pick[data-pick=campus] button[aria-pressed=true]{border-color:var(--cc);background:var(--ct);color:var(--cx);box-shadow:0 0 0 3px color-mix(in srgb,var(--cc) 16%,transparent)}
+/* room cards: a campus-coloured top edge */
+.cz .rk,.cz .rtc[data-id]{border-top:4px solid var(--cc)}
+.cz .rtgh{color:var(--cx)}
+.csum.EOP{--cc:var(--eop)}.csum.Sparta{--cc:var(--sparta)}.csum.City{--cc:var(--city)}
+.csum .cname{color:var(--cc)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .csum.EOP .cname{color:var(--eop-x)}:root:not([data-theme=light]) .csum.Sparta .cname{color:var(--sparta-x)}:root:not([data-theme=light]) .csum.City .cname{color:var(--city-x)}}
+:root[data-theme=dark] .csum.EOP .cname{color:var(--eop-x)}:root[data-theme=dark] .csum.Sparta .cname{color:var(--sparta-x)}:root[data-theme=dark] .csum.City .cname{color:var(--city-x)}
+/* student rows: thin campus stripe on the left */
+tr.rw[data-c] td:first-child{box-shadow:inset 4px 0 0 var(--cc)}
+@media (max-width:760px){tr.rw[data-c]{box-shadow:inset 4px 0 0 var(--cc)}}
+.rtf [data-total]{white-space:nowrap}#rtitle .cp{margin-inline-end:6px;vertical-align:2px}

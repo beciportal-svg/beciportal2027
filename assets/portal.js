@@ -267,7 +267,7 @@ function studentTable(list, compact) {
   if (!list.length) return '<p class="empty">No students yet.</p>';
   const staff = ROLE !== 'agent';
   return `<div class="tw"><table class="t stack"><thead><tr><th>Reg. no.</th><th>Student</th>${staff ? '<th>Agency</th>' : ''}<th>Campus</th>${compact ? '' : '<th>Course · room</th>'}<th>Period</th><th>Status</th></tr></thead><tbody>
-  ${list.map(s => `<tr class="rw" data-stu="${s.id}"><td class="nw mono hide-m">${esc(s.no || '—')}</td><td><b>${esc(s.name)}</b><small>${esc(s.nationality || (s.source === 'educare' ? 'From EduCare' : ''))}</small></td>
+  ${list.map(s => `<tr class="rw" data-stu="${s.id}" data-c="${esc(s.campus || '')}"><td class="nw mono hide-m">${esc(s.no || '—')}</td><td><b>${esc(s.name)}</b><small>${esc(s.nationality || (s.source === 'educare' ? 'From EduCare' : ''))}</small></td>
     ${staff ? `<td class="m2">${esc(s.agency)}</td>` : ''}<td class="hide-m">${camp(s.campus)}</td>${compact ? '' : `<td class="m2">${esc(s.course || '—')}${s.room ? ' · ' + esc(s.room) : ''}</td>`}
     <td class="nw m2">${s.start_date ? fds(s.start_date) + ' · ' + s.weeks + ' wks' : '—'}</td><td class="mr">${pill(s.status)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -360,7 +360,7 @@ SCREENS.rooms = async () => {
         <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(t.held)}"></i><i class="f" data-w="${pc(t.free)}"></i></span>
         <span class="cmeta">${t.beds ? Math.round(used / t.beds * 100) + '% booked' : 'No rooms set yet'}${staff && t.held ? ` · ${t.held} on hold` : ''} · ${t.beds} beds</span></button>`; }).join('');
     const list = roomsOf(RC_CAMP), groups = {}; list.forEach(x => (groups[x.building || ''] = groups[x.building || ''] || []).push(x));
-    $('#rtitle').textContent = RC_CAMP + ' Campus · room types';
+    $('#rtitle').innerHTML = camp(RC_CAMP) + ' room types'; $('#rout').className = 'cz cz-' + RC_CAMP;
     let k = 0;
     $('#rout').innerHTML = Object.entries(groups).map(([gname, rs]) => `${Object.keys(groups).length > 1 || gname ? `<h3 class="rtgh">${esc(gname ? gname.replace(/^EOP /, '') : 'Rooms')}</h3>` : ''}<div class="rkg">${rs.map(x => {
       const g = D.grid[RC_CAMP]?.[x.id] || { free: 0, held: 0, beds: 0, rooms: 0 }, n = Math.max(0, g.free), used = Math.max(0, g.beds - n - (g.held || 0)), pc = v => g.beds ? (v / g.beds * 100).toFixed(1) : 0;
@@ -578,7 +578,7 @@ SCREENS.invoices = async () => {
   const draw = () => {
     const L = list.filter(i => !IF || (IF === 'overdue' ? st(i) === 'overdue' : i.status === IF));
     $('#iout').innerHTML = L.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Invoice no.</th><th>Student</th>${staff ? '<th>Agency</th>' : ''}<th>Issued</th><th>Due</th><th class="r">Amount · status</th><th></th></tr></thead><tbody>
-      ${L.map(i => `<tr><td class="nw mono hide-m"><a href="invoice.php?id=${i.id}" target="_blank" rel="noopener">${esc(i.no)}</a></td><td><b>${esc(i.student)}</b><small>${esc(i.sno)} · ${esc(i.campus)}</small></td>${staff ? `<td class="m2">${esc(i.agency)}</td>` : ''}
+      ${L.map(i => `<tr><td class="nw mono hide-m"><a href="invoice.php?id=${i.id}" target="_blank" rel="noopener">${esc(i.no)}</a></td><td><b>${esc(i.student)}</b><small>${esc(i.sno)} · ${camp(i.campus)}</small></td>${staff ? `<td class="m2">${esc(i.agency)}</td>` : ''}
         <td class="nw hide-m">${fds(i.issue_date)}</td><td class="nw m2">Due ${fd(i.due_date)}</td><td class="r mr"><b>${usd(i.total)}</b><br>${pill(st(i))}</td>
         <td class="nw m2"><a class="b" href="invoice.php?id=${i.id}" target="_blank" rel="noopener">Open</a> ${ACTS() ? `<button class="b" type="button" data-paid="${i.id}" data-p="${i.status === 'paid' ? 0 : 1}">${i.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="empty">${list.length ? 'No invoices with this status.' : 'No invoices yet. They appear when BECI approves a registration.'}</p>`;
@@ -693,7 +693,7 @@ SCREENS.setup = async () => {
   const lock = () => { const P = $('#spane'); P.classList.toggle('pricemode', PM); if (!PM) return;
     $$('input,textarea,select', P).forEach(i => { const own = ROLE !== 'director' || !i.closest('.rtc') || SET_CAMP === ME.campus; i.disabled = !((i.dataset.f === 'wk' || i.id === 'fee') && own); });
     if (ROLE === 'director' && SET_TAB === 'rooms' && SET_CAMP !== ME.campus) P.insertAdjacentHTML('afterbegin', `<div class="pmnote">🔒 You set room prices for ${esc(ME.campus)} Campus. Other campuses are shown for reference.</div>`); };
-  const pane = () => { ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB](); lock(); };
+  const pane = () => { $('#spane').className = ''; ({ rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB](); lock(); };
   $('#stab').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_TAB = b.dataset.v; $$('#stab button').forEach(x => x.setAttribute('aria-pressed', x === b)); pane(); };
 
   /* ---- Rooms: one campus at a time, a card per room type, grouped by building ---- */
@@ -711,6 +711,7 @@ SCREENS.setup = async () => {
       <span class="note">${nRooms} rooms · ${beds} beds open at ${esc(SET_CAMP)}</span><span class="sp" style="flex:1"></span><button class="b" type="button" id="suSample">Fill sample rooms &amp; prices (testing)</button></div>
       ${Object.entries(groups).map(([g, rs]) => `<h3 class="rtgh">${esc(g ? g.replace(/^EOP /, '') : 'Rooms')}</h3><div class="rtg">${rs.map(card).join('')}</div>`).join('') || '<p class="empty">No room types at this campus yet.</p>'}
       <div class="rtg" style="margin-top:14px"><button type="button" class="rtc add" id="addRoom">＋ Add room type<small>at ${esc(SET_CAMP)} Campus</small></button></div>`;
+    $('#spane').className = 'cz cz-' + SET_CAMP;
     $('#scamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_CAMP = b.dataset.v; rooms(); lock(); };
     const readCard = el => { const r = d.rooms.find(x => x.id == el.dataset.id), v = k => $(`[data-f=${k}]`, el);
       Object.assign(r, { name: v('name').value, building: v('building').value, rooms: Math.max(0, +v('rooms').value || 0), cap: Math.max(1, +v('cap').value || 1), price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0 });
