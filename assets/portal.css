@@ -873,7 +873,8 @@ html.thx,html.thx *,html.thx *::before,html.thx *::after{transition:background-c
 tr.rw{transition:background-color .2s ease}tr.rw:hover{background:color-mix(in srgb,var(--chip) 70%,transparent)}
 /* equal heights: quick actions and dashboard cards in one row line up */
 .qa{grid-auto-rows:1fr}.qa a{height:100%;box-sizing:border-box}
-.dg3,.dg2,.g2,.g4,.gcan,.gcards,.gpg{align-items:stretch}
+.dg3,.dg2,.g4,.gcan,.gcards,.gpg{align-items:stretch}
+.g2{align-items:start}
 .dg3>.card,.dg2>.card,.g4>.card{height:100%;box-sizing:border-box}
 /* even spacing between stacked sections */
 #view .vin>section.card+section.card,#view .vin>.card+.card{margin-top:18px}
@@ -964,3 +965,33 @@ tr.rw{transition:background-color .2s ease}tr.rw:hover{background:color-mix(in s
   .tool select{flex:1 1 calc(50% - 6px);min-width:0;font-size:14px;padding-inline-end:30px;text-overflow:ellipsis}
   .tool .search{flex:1 1 100%}
 }
+
+/* ===== UX clean-up ===== */
+/* side panels (registration status, price) keep their own height and stay in view */
+.g2>.sum,.g2>aside.card{align-self:start;position:sticky;top:84px}
+@media (max-width:1020px){.g2>.sum,.g2>aside.card{position:static}}
+.sum .ln{align-items:baseline}.sum .ln>span{flex:none}.sum .ln b{min-width:0;overflow-wrap:anywhere}
+.sum .b.big{min-height:0;height:auto;padding:14px 18px;border-radius:999px}
+/* Mabi: smaller on every screen and steps aside while scrolling */
+.mbfab{width:54px;height:54px}
+body.scrolling .mbfab{opacity:.25;transform:scale(.85);pointer-events:none}
+/* dashboard: names stay on one line */
+.dg3 .t td b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;display:inline-block;vertical-align:bottom}
+.dg3 .t td small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;display:block}
+.icell{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px}
+/* users & roles */
+.rolesbox{padding:0;margin-bottom:16px;overflow:hidden}
+.rolesbox summary{list-style:none;display:flex;align-items:center;gap:12px;padding:14px 18px;cursor:pointer}
+.rolesbox summary::-webkit-details-marker{display:none}
+.rolesbox summary>span:nth-child(2){flex:1}.rolesbox summary b{display:block}.rolesbox summary small{color:var(--soft);font-size:13px}
+.rolesbox summary i{font-style:normal;font-size:22px;color:var(--soft);transition:transform .3s var(--spring)}.rolesbox[open] summary i{transform:rotate(90deg)}
+.rolesbox .g4{padding:0 18px 18px;animation:up .4s var(--ease) both}.rolesbox .g4>.card{box-shadow:none;border:1px solid var(--line)}
+.uacts{min-width:0;text-align:end}
+.mngh{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mngh .av{width:46px;height:46px;font-size:17px;background:linear-gradient(135deg,#3d8bfd,#1f5fbf);color:#fff}.mngh b{display:block;margin-bottom:4px}
+.mng{display:grid;gap:8px}
+.mngi{display:flex;align-items:center;gap:12px;width:100%;text-align:start;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:11px 14px;font:inherit;color:var(--ink);cursor:pointer;transition:border-color .2s,background .2s}
+.mngi:hover{border-color:var(--g);background:var(--tint)}
+.mngi>span:first-child{font-size:20px;width:26px;text-align:center}.mngi>span:nth-child(2){flex:1;min-width:0}.mngi b{display:block;font-size:15px}.mngi small{display:block;color:var(--soft);font-size:13px}
+.mngi i{font-style:normal;color:var(--soft);font-size:20px}
+.mngi.d b{color:var(--red)}.mngi.d:hover{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+@media (max-width:760px){.t.stack td.m2:has(>.dash:only-child){display:none}.t.stack td.uacts{text-align:start}}
