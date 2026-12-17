@@ -22,7 +22,7 @@ function schema(string $driver): array {
     return [
         "CREATE TABLE IF NOT EXISTS settings (k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT)$t",
         "CREATE TABLE IF NOT EXISTS agencies (id $id, educare_id VARCHAR(60) NULL, name VARCHAR(160) NOT NULL, country VARCHAR(80) NOT NULL DEFAULT '', email VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(60) NOT NULL DEFAULT '', status VARCHAR(16) NOT NULL DEFAULT 'pending', source VARCHAR(16) NOT NULL DEFAULT 'portal', created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE IF NOT EXISTS users (id $id, name VARCHAR(120) NOT NULL, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS users (id $id, name VARCHAR(120) NOT NULL, username VARCHAR(160) NULL UNIQUE, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE IF NOT EXISTS courses (id $id, name VARCHAR(120) NOT NULL, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
         "CREATE TABLE IF NOT EXISTS room_types (id $id, campus VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, building VARCHAR(80) NOT NULL DEFAULT '', cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, rooms INT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
         "CREATE TABLE IF NOT EXISTS quotes (id $id, no VARCHAR(20) NOT NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), user_id $ref NULL, campus VARCHAR(16) NOT NULL, course_id $ref NOT NULL, room_type_id $ref NOT NULL, start_date DATE NOT NULL, weeks INT NOT NULL, students INT NOT NULL DEFAULT 1, total DECIMAL(10,2) NOT NULL, created_at DATETIME NOT NULL)$t",
@@ -40,7 +40,7 @@ if (installed()) { $err = 'beciportal is already set up. To start over, delete c
 elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $f = fn($k) => trim((string)($_POST[$k] ?? ''));
     if (!hash_equals($_SESSION['csrf'], $f('csrf'))) $err = 'The page expired. Reload and try again.';
-    elseif (!filter_var($f('email'), FILTER_VALIDATE_EMAIL)) $err = 'Enter a valid email for the Super Admin.';
+    elseif (!valid_username(clean_username($f('username')))) $err = 'Choose a username: 3–40 letters or numbers (dot, dash and underscore are OK, no spaces).';
     elseif (strlen($f('pass')) < 10) $err = 'The Super Admin password needs at least 10 characters.';
     elseif ($f('pass') !== $f('pass2')) $err = 'The two passwords are not the same.';
     else {
@@ -53,13 +53,15 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* 1. tables (safe to run again: only missing tables are made) */
             foreach (schema($driver) as $sql) $pdo->exec($sql);
             add_indexes($pdo, $driver);
+            add_username($pdo, $driver === 'sqlite');   // tables from an earlier try may not have it yet
+            $un = clean_username($f('username'));
             /* 2. starting data – only what is not there yet, so a second try after an error works */
             $pdo->beginTransaction();
             $ins = fn($sql, $p) => $pdo->prepare($sql)->execute($p);
             $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
             $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
             $set('reg_fee', '100');
-            $set('schema', '2');
+            $set('schema', '3');
             $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
             if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);
@@ -70,12 +72,12 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
                    ['City', 'Semi rooms', 'Semi Single', 1], ['City', 'Semi rooms', 'Semi-Master Single', 1],
                    ['Sparta', '', 'Quad Room', 4]];
             if (!$cnt('SELECT COUNT(*) FROM room_types')) foreach ($rt as $i => $r) $ins('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, sort) VALUES (?, ?, ?, ?, 0, 0, ?)', [$r[0], $r[1], $r[2], $r[3], $i]);
-            $q = $pdo->prepare('SELECT id FROM users WHERE email = ?'); $q->execute([strtolower($f('email'))]);
-            if ($uid = $q->fetchColumn())   // same email as an earlier try: make it the Super Admin with this password
-                $ins('UPDATE users SET name = ?, role = ?, agency_id = NULL, hash = ?, must_change = 0, active = 1, v = v + 1 WHERE id = ?', [$f('name') ?: 'Super Admin', 'super', password_hash($f('pass'), PASSWORD_DEFAULT), $uid]);
+            $q = $pdo->prepare('SELECT id FROM users WHERE username = ? OR email = ?'); $q->execute([$un, login_email($f('email'), $un)]);
+            if ($uid = $q->fetchColumn())   // same account as an earlier try: make it the Super Admin with this username and password
+                $ins('UPDATE users SET name = ?, username = ?, role = ?, agency_id = NULL, hash = ?, must_change = 0, active = 1, v = v + 1 WHERE id = ?', [$f('name') ?: 'Super Admin', $un, 'super', password_hash($f('pass'), PASSWORD_DEFAULT), $uid]);
             else
-                $ins('INSERT INTO users (name, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, 0, ?)',
-                    [$f('name') ?: 'Super Admin', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+                $ins('INSERT INTO users (name, username, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+                    [$f('name') ?: 'Super Admin', $un, login_email($f('email'), $un), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
             if ($pdo->inTransaction()) $pdo->commit();
             $php = "<?php\n/* beciportal settings – made by install.php. Keep this file private: never put it in GitHub. */\nreturn " . var_export($c, true) . ";\n";
             if (file_put_contents(ROOT . '/config.php', $php) === false) throw new RuntimeException('Could not write config.php – check folder permissions.');
@@ -114,7 +116,8 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <label class="f">Database password<input type="password" name="db_pass"></label></div>
     <hr>
     <div class="g2f"><label class="f">Your name<input type="text" name="name" required placeholder="e.g. Bryan"></label>
-    <label class="f">Your email (sign-in)<input type="text" name="email" required></label>
+    <label class="f">Your username (for signing in)<input type="text" name="username" required autocomplete="username" placeholder="e.g. bryan" autocapitalize="none" spellcheck="false"></label>
+    <label class="f">Your email (optional)<input type="text" name="email"></label>
     <label class="f">Password (10+ characters)<input type="password" name="pass" required minlength="10"></label>
     <label class="f">Password again<input type="password" name="pass2" required minlength="10"></label></div>
     <label class="f">Support email shown to agencies<input type="text" name="support" value="partner@beciedu.com"></label>

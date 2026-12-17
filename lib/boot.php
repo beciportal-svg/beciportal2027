@@ -144,13 +144,30 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 /* adds tables that came after the first install (safe to run often) */
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
-    if ((int)setting('schema', '1') >= 2) return;
+    $ver = (int)setting('schema', '1');
+    if ($ver >= 3) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
-    db()->exec("CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL, beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t");
-    setting_set('schema', '2');
+    if ($ver < 2) db()->exec("CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL, beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t");
+    if ($ver < 3) { add_username(db(), $sqlite); }
+    setting_set('schema', '3');
 }
+/* v3: people sign in with a username (an old account's username starts as its email) */
+function add_username(PDO $pdo, bool $sqlite): void {
+    $has = $sqlite ? (bool)array_filter($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), fn($c) => $c['name'] === 'username')
+                   : (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'username'")->fetchColumn();
+    if (!$has) $pdo->exec('ALTER TABLE users ADD COLUMN username VARCHAR(160) NULL');
+    $pdo->exec('UPDATE users SET username = LOWER(email) WHERE username IS NULL OR username = \'\'');
+    $idx = $sqlite ? (bool)$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'us_username'")->fetchColumn()
+                   : (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'users' AND index_name = 'us_username'")->fetchColumn();
+    if (!$idx) $pdo->exec('CREATE UNIQUE INDEX us_username ON users (username)');
+}
+/* usernames: 3–40 letters, numbers, dot, dash, underscore (old ones may still be an email) */
+function clean_username(string $u): string { return strtolower(trim($u)); }
+function valid_username(string $u): bool { return (bool)preg_match('/^[a-z0-9][a-z0-9._-]{2,39}$/', $u); }
+/* the users table still needs a unique email; people without one get a hidden placeholder */
+function login_email(string $email, string $username): string { $e = strtolower(trim($email)); return filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : $username . '@users.beciportal'; }
 
 /* ---------- EduCare link (read-only API that EduCare provides – see EDUCARE-API.md) ---------- */
 function educare_on(): bool { return trim((string)setting('educare_url', '')) !== '' && trim((string)setting('educare_key', '')) !== ''; }

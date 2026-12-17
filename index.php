@@ -32,7 +32,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
       <h1>Welcome to beciportal <span class="beta">Beta</span></h1>
       <p class="ax-sub">BECI's portal for partner agencies</p>
       <form id="lf" novalidate>
-        <div class="ax-f one"><label for="em" class="ax-sr">Email</label><input type="email" id="em" autocomplete="username" placeholder="Email" required spellcheck="false" autofocus></div>
+        <div class="ax-f one"><label for="em" class="ax-sr">Username</label><input type="text" id="em" autocomplete="username" placeholder="Username" required spellcheck="false" autocapitalize="none" autocorrect="off" autofocus></div>
         <div class="ax-f"><label for="pw" class="ax-sr">Password</label><input type="password" id="pw" autocomplete="current-password" placeholder="Password" required spellcheck="false">
           <button type="button" id="eye" class="ax-eye" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="o" d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle class="o" cx="12" cy="12" r="3"/><path class="x" d="M4 4l16 16"/></svg></button>
           <button type="submit" class="ax-go" id="go" aria-label="Sign in" disabled><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span class="sp" aria-hidden="true"></span></button></div>
@@ -47,7 +47,8 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
         <input type="text" name="agency" placeholder="Agency name" required maxlength="160">
         <input type="text" name="country" placeholder="Country" required maxlength="80">
         <input type="text" name="name" placeholder="Your name" required maxlength="120">
-        <input type="email" name="email" placeholder="Email (for signing in)" required>
+        <input type="text" name="username" placeholder="Choose a username (for signing in)" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,39}" title="3–40 letters or numbers; dot, dash and underscore are OK">
+        <input type="email" name="email" placeholder="Email (so BECI can contact you)" required>
         <input type="text" name="phone" placeholder="Phone / KakaoTalk / LINE (optional)" maxlength="60">
         <input type="password" name="password" placeholder="Choose a password (8+ characters)" required minlength="8">
         <p class="ax-msg" id="um" role="alert"></p>
@@ -67,7 +68,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
   eye.addEventListener('click',function(){ var on=pw.type==='password'; pw.type=on?'text':'password'; eye.classList.toggle('on',on); eye.setAttribute('aria-pressed',on?'true':'false'); eye.setAttribute('aria-label',on?'Hide password':'Show password'); pw.focus(); });
   $('lf').addEventListener('submit',function(e){ e.preventDefault(); if(go.disabled||go.classList.contains('busy')) return; go.classList.add('busy'); go.disabled=true; m.textContent=''; c.classList.remove('bad');
     var fail=function(t){ go.classList.remove('busy'); go.disabled=false; m.textContent=t; void c.offsetWidth; c.classList.add('bad'); pw.select(); };
-    post('login',{email:em.value,password:pw.value}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },380); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
+    post('login',{username:em.value.trim(),password:pw.value}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },380); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
   var flip=function(up){ $('inBox').hidden=up; $('upBox').hidden=!up; c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip'); (up?$('uf').agency:em).focus(); };
   $('toUp').addEventListener('click',function(){flip(true)}); $('toIn').addEventListener('click',function(){flip(false)});
   $('uf').addEventListener('submit',function(e){ e.preventDefault(); var f=e.target, b=$('upGo'); b.disabled=true; $('um').textContent='';
@@ -105,6 +106,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
     <div class="acc"><button class="accb" type="button" id="accBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accM"><span class="av" id="accAv">?</span><span class="an" id="meChip"></span><svg class="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="accm" id="accM" role="menu" hidden>
         <div class="acch"><span class="av avbig" id="accAv2">?</span><div><b id="accName"></b><small id="accRole"></small></div></div>
+        <button role="menuitem" type="button" data-go="un">Change my username</button>
         <button role="menuitem" type="button" data-go="pw">Change my password</button>
         <button role="menuitem" type="button" data-go="help">What can my account do?</button>
         <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>

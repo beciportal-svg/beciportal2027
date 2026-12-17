@@ -23,9 +23,9 @@ beciportal is BECI's portal for partner agencies (Phase 1). Plain PHP + MySQL, m
 2. **Databases → MySQL Databases** → create a database + user. Write down: database name, user, password.
 3. **GitHub** (recommended): hPanel → **Advanced → GIT** → repository `https://github.com/yourdailydosofme/beciportal`, branch `main`, folder empty (public_html) → **Create**. Turn on **Auto deployment**. Every push to GitHub then updates the site.
    Without GitHub: upload the files with **File Manager** into `public_html`.
-4. Open `https://your-domain/install.php` → choose **MySQL**, fill in the database details, your name, email and password → **Set up beciportal**.
+4. Open `https://your-domain/install.php` → choose **MySQL**, fill in the database details, your name, a username and a password → **Set up beciportal**.
 5. Sign in → **Admin setup** → set the real prices and **how many rooms** each campus has (rooms start at 0, so availability shows Full until you do). Add BECI's bank details.
-6. **Users & roles** → add the Sales manager(s) and the agents. Each gets a temporary password (shown once) and chooses their own at first sign-in.
+6. **Users & roles** → add the Sales manager(s) and the agents (each gets a **username**). Each gets a temporary password (shown once) and chooses their own at first sign-in.
 
 ## EduCare (API – see EDUCARE-API.md)
 EduCare provides a small read-only API (4 routes). Then: **Admin Setup → EduCare link** → address + key → **Test** → **Sync agencies & active students now**.

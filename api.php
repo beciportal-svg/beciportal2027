@@ -36,7 +36,7 @@ function student_row(int $id, array $m): array {
 }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -52,8 +52,9 @@ switch ($a) {
 /* ---------------- sign in / out ---------------- */
 case 'login':
     if ($w = login_blocked()) fail("Too many wrong tries. Please wait $w minutes.", 429);
-    $login = strtolower(str('email')); $pw = (string)($IN['password'] ?? '');
-    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?', [$login]);
+    ensure_schema();
+    $login = clean_username(str('username') !== '' ? str('username') : str('email')); $pw = (string)($IN['password'] ?? '');
+    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.username = ? OR u.email = ? ORDER BY CASE WHEN u.username = ? THEN 0 ELSE 1 END LIMIT 1', [$login, $login, $login]);
     /* students: EduCare checks the password (same account as EduCare), then beciportal remembers who they are */
     if ((!$u || $u['role'] === 'student') && educare_on()) {
         $r = educare('POST', 'login', ['username' => $login, 'password' => $pw]);
@@ -62,7 +63,7 @@ case 'login':
             $ex = one("SELECT * FROM users WHERE educare_id = ? AND role = 'student'", [$sid]) ?: ($u ?: null);
             if ($ex && !(int)$ex['active']) fail('This account is turned off. Please contact BECI.');
             if ($ex) q('UPDATE users SET name = ?, educare_id = ? WHERE id = ?', [mb_substr((string)($r['student']['name'] ?? $ex['name']), 0, 120), $sid, $ex['id']]);
-            else q('INSERT INTO users (name, email, role, educare_id, hash, created_at) VALUES (?,?,?,?,?,?)', [mb_substr((string)($r['student']['name'] ?? 'Student'), 0, 120), $login, 'student', $sid, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), now()]);
+            else q('INSERT INTO users (name, username, email, role, educare_id, hash, created_at) VALUES (?,?,?,?,?,?,?)', [mb_substr((string)($r['student']['name'] ?? 'Student'), 0, 120), $login, login_email($login, preg_replace('/[^a-z0-9._-]/', '', $login) ?: 'student' . time()), 'student', $sid, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), now()]);
             login_ok(one("SELECT * FROM users WHERE educare_id = ? AND role = 'student'", [$sid]));
             out([]);
         }
@@ -79,21 +80,34 @@ case 'logout':
     out([]);
 
 case 'signup':
-    $agency = str('agency'); $email = strtolower(str('email')); $pw = (string)($IN['password'] ?? '');
+    ensure_schema();
+    $agency = str('agency'); $email = strtolower(str('email')); $pw = (string)($IN['password'] ?? ''); $un = clean_username(str('username'));
     if ($agency === '' || str('name') === '' || str('country') === '') fail('Please fill in every field.');
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email.');
+    if (!valid_username($un)) fail('Choose a username: 3–40 letters or numbers (dot, dash and underscore are OK, no spaces).');
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email, so BECI can contact you.');
     if (strlen($pw) < 8) fail('The password needs at least 8 characters.');
+    if (one('SELECT id FROM users WHERE username = ?', [$un])) fail('This username is taken. Please choose another one.');
     if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
     db()->beginTransaction();
     q('INSERT INTO agencies (name, country, email, phone, status, source, created_at) VALUES (?,?,?,?,?,?,?)', [$agency, str('country', 80), $email, str('phone', 60), 'pending', 'portal', now()]);
     $aid = (int)db()->lastInsertId();
-    q('INSERT INTO users (name, email, role, agency_id, hash, created_at) VALUES (?,?,?,?,?,?)', [str('name', 120), $email, 'agent', $aid, password_hash($pw, PASSWORD_DEFAULT), now()]);
+    q('INSERT INTO users (name, username, email, role, agency_id, hash, created_at) VALUES (?,?,?,?,?,?,?)', [str('name', 120), $un, $email, 'agent', $aid, password_hash($pw, PASSWORD_DEFAULT), now()]);
     db()->commit();
     out(['msg' => 'Thank you! BECI will review your request and email you when your account is ready.']);
 
 case 'me':
     $m = need('super', 'sales', 'agent', 'student');
     out(boot_data($m));
+
+case 'username_change':
+    $m = need('super', 'sales', 'agent');
+    ensure_schema();
+    $un = clean_username(str('username'));
+    if (!valid_username($un)) fail('Choose a username: 3–40 letters or numbers (dot, dash and underscore are OK, no spaces).');
+    if (one('SELECT id FROM users WHERE username = ? AND id <> ?', [$un, $m['id']])) fail('This username is taken.');
+    q('UPDATE users SET username = ? WHERE id = ?', [$un, $m['id']]);
+    logit('username', 'changed own username');
+    out(['msg' => 'Username changed. Use "' . $un . '" next time you sign in.']);
 
 case 'pw_change':
     $m = need('super', 'sales', 'agent', 'student');
@@ -437,21 +451,25 @@ case 'setup_save':
 /* ---------------- users & roles (Super Admin) ---------------- */
 case 'users':
     need('super');
-    out(['list' => all('SELECT u.id, u.name, u.email, u.role, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'agent\' THEN 2 ELSE 3 END, a.name, u.name'),
+    ensure_schema();
+    out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'agent\' THEN 2 ELSE 3 END, a.name, u.name'),
          'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name")]);
 
 case 'user_add':
     $m = need('super');
-    $email = strtolower(str('email')); $role = str('role');
-    if (str('name') === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !isset(ROLES[$role])) fail('Write the name, a valid email and choose the role.');
+    ensure_schema();
+    $un = clean_username(str('username')); $role = str('role'); $email = login_email(str('email'), $un);
+    if (str('name') === '' || !isset(ROLES[$role])) fail('Write the name and choose the role.');
+    if (!valid_username($un)) fail('Choose a username: 3–40 letters or numbers (dot, dash and underscore are OK, no spaces).');
+    if (one('SELECT id FROM users WHERE username = ?', [$un])) fail('This username is taken.');
     if (one('SELECT id FROM users WHERE email = ?', [$email])) fail('This email already has an account.');
     $aid = $role === 'agent' ? int_('agency') : null;
     if ($role === 'agent' && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) fail('Choose the agency for this agent.');
     $eid = $role === 'student' ? str('educare_id', 60) : null;
     if ($role === 'student' && $eid === '') fail('Write the student ID from EduCare (e.g. SB12-19166-26).');
     $tmp = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
-    q('INSERT INTO users (name, email, role, agency_id, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,1,?)', [str('name', 120), $email, $role, $aid, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
-    logit('user_add', "$email ($role)");
+    q('INSERT INTO users (name, username, email, role, agency_id, educare_id, hash, must_change, created_at) VALUES (?,?,?,?,?,?,?,1,?)', [str('name', 120), $un, $email, $role, $aid, $eid, password_hash($tmp, PASSWORD_DEFAULT), now()]);
+    logit('user_add', "$un ($role)");
     out(['temp' => $tmp]);
 
 case 'user_reset':

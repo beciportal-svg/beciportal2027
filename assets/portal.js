@@ -91,6 +91,7 @@ async function start() {
   $('#accRole').textContent = ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ROLE === 'student' ? 'Student · BECI' : ME.roleName;
   $('#meChip').textContent = ROLE === 'agent' ? (ME.agency || ME.name) : ME.name;
   if (B.support) $('#supLink').href = 'mailto:' + B.support;
+  if (ROLE === 'student') $('#accM [data-go=un]').hidden = true;
   if (ROLE === 'student' && B.educare) $('#accM [data-go=pw]').hidden = true;
   if (ROLE === 'student') { $('.sbrand b').textContent = 'Student Portal'; $('.sbrand small').textContent = 'BECI International Academy'; $('.ttl').lastChild.textContent = 'Student Portal'; $('#meChip').textContent = nice(ME.name); }
   buildNav();
@@ -614,19 +615,20 @@ SCREENS.users = async () => {
     <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div>
     <div class="card"><h2>${role('student')}</h2><p class="note">Signs in with their EduCare account. Sees only their own schedule, attendance, level, reports, exams and certificates.</p></div></div>
   <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / EduCare ID</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
-    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
+    ${d.list.map(u => `<tr><td><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></td><td class="m2">${role(u.role)}</td><td class="m2">${esc(u.agency || (u.educare_id ? 'EduCare ID ' + u.educare_id : '—'))}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td class="mr">${u.active == 1 ? (u.must_change == 1 ? '<span class="st pending">Temp password</span>' : '<span class="st ok">On</span>') : '<span class="st off">Off</span>'}</td>
       <td class="nw m2">${u.id == ME.id ? '<span class="note">You</span>' : `<button class="b" type="button" data-reset="${u.id}">New password</button> <button class="b" type="button" data-tog="${u.id}">${u.active == 1 ? 'Turn off' : 'Turn on'}</button>`}</td></tr>`).join('')}</tbody></table></div></section>`);
   const tempSheet = (who, t) => sheet('Temporary password', `<p style="margin:0">Give this password to <b>${esc(who)}</b>. It is shown only once. They choose their own password when they sign in.</p><div class="tmp">${esc(t)}</div>`, '<button class="b p" type="button" data-close>Done</button>');
   $('#addU').onclick = () => {
-    const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Email (sign-in)<input type="email" name="email" required></label>
+    const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Username (sign-in)<input type="text" name="username" required maxlength="40" autocapitalize="none" spellcheck="false" placeholder="e.g. mina.sales"></label>
+      <label class="f"><span>Email <small>(optional)</small></span><input type="email" name="email"></label>
       <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
       <label class="f" id="agW">Agency<select name="agency">${opts([['', 'Choose…'], ...d.agencies.map(a => [a.id, a.name])], '')}</select></label>
       <label class="f" id="eidW" hidden>EduCare student ID<input type="text" name="educare_id" placeholder="e.g. SB12-19166-26"></label></form>
       <p class="note">Students usually don't need this: once EduCare is linked they sign in with their EduCare account.</p><p class="note" id="ufm"></p>`,
       '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="ufGo">Add account</button>');
     const f = $('#uf', el); f.role.onchange = () => { $('#agW', el).hidden = f.role.value !== 'agent'; $('#eidW', el).hidden = f.role.value !== 'student'; };
-    $('#ufGo', el).onclick = async () => { try { const r = await api('user_add', Object.fromEntries(new FormData(f))); tempSheet(f.name.value, r.temp); SCREENS.users(); } catch (e) { $('#ufm', el).textContent = e.message; } };
+    $('#ufGo', el).onclick = async () => { try { const r = await api('user_add', Object.fromEntries(new FormData(f))); tempSheet(f.name.value + ' (username: ' + f.username.value.trim().toLowerCase() + ')', r.temp); SCREENS.users(); } catch (e) { $('#ufm', el).textContent = e.message; } };
   };
   view.querySelector('.vin').addEventListener('click', async e => {
     const r = e.target.closest('[data-reset]'); const t = e.target.closest('[data-tog]');
@@ -702,6 +704,13 @@ SCREENS.s_certs = async () => { await sPage('Certificates', 'Certificates for th
 view.addEventListener('click', async e => { if (e.target.closest('[data-refresh]')) { MY = null; route(); } });
 
 /* ---------- password + help sheets ---------- */
+function unSheet() {
+  const el = sheet('Change my username', `<p style="margin:0">You sign in with your username. Now: <b>${esc(ME.username || '')}</b></p>
+    <form id="unf" class="fg"><label class="f">New username<input type="text" name="username" value="${esc(ME.username && !ME.username.includes('@') ? ME.username : '')}" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. bryan" required></label></form>
+    <p class="note">3–40 letters or numbers. Dot, dash and underscore are OK, no spaces.</p><p class="note" id="unm"></p>`,
+    '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="unGo">Save username</button>');
+  $('#unGo', el).onclick = async () => { try { const v = $('#unf', el).username.value.trim().toLowerCase(); const r = await api('username_change', { username: v }); ME.username = v; toast(r.msg); closeSheet(); } catch (e) { $('#unm', el).textContent = e.message; } };
+}
 function pwSheet(forced) {
   const el = sheet(forced ? 'Choose your own password' : 'Change my password', `${forced ? '<p style="margin:0">You signed in with a temporary password. Please choose your own now.</p>' : ''}
     <form id="pwf" class="fg"><label class="f">Current password<input type="password" name="old" autocomplete="current-password" required></label><label class="f">New password (8+ characters)<input type="password" name="new" autocomplete="new-password" minlength="8" required></label></form><p class="note" id="pwm"></p>`,
@@ -723,7 +732,7 @@ function helpSheet() {
 /* ---------- global clicks ---------- */
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
-  if (g) { const v = g.dataset.go; closeAcc(); if (v === 'pw') return pwSheet(false); if (v === 'help') return helpSheet(); return go(v); }
+  if (g) { const v = g.dataset.go; closeAcc(); if (v === 'pw') return pwSheet(false); if (v === 'un') return unSheet(); if (v === 'help') return helpSheet(); return go(v); }
 });
 const acc = $('#accBtn'), accM = $('#accM');
 const closeAcc = () => { accM.hidden = true; acc.setAttribute('aria-expanded', 'false'); };
