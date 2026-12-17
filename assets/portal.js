@@ -233,7 +233,12 @@ function themeSet(t) { const r = document.documentElement; r.classList.add('thx'
   $$('#thm button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); }
 function themeInit() { const box = $('#thm'); if (!box) return; let t = 'auto'; try { t = localStorage.getItem('bp_theme') || 'auto'; } catch (e) {}
   box.innerHTML = [['auto', 'Automatic (follows your device)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}" title="${l}" aria-label="${l}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TH_ICON[k]}</svg></button>`).join('');
-  box.onclick = e => { const b = e.target.closest('button'); if (b) { themeSet(b.dataset.t); notify(b.title.split(' (')[0] + ' mode', '', 'info'); } }; themeSet(t); }
+  box.onclick = e => { let b = e.target.closest('button'); if (!b) return;
+    /* on phones only the current mode shows: a tap moves to the next one (auto → light → dark) */
+    if (matchMedia('(max-width:640px)').matches) { const order = ['auto', 'light', 'dark'], cur = (box.querySelector('[aria-pressed=true]') || b).dataset.t; b = box.querySelector(`[data-t="${order[(order.indexOf(cur) + 1) % 3]}"]`); }
+    themeSet(b.dataset.t); notify(b.title.split(' (')[0] + ' mode', '', 'info'); }; themeSet(t); }
+/* Mabi steps aside while you scroll on a phone */
+(() => { let t; addEventListener('scroll', () => { document.body.classList.add('scrolling'); clearTimeout(t); t = setTimeout(() => document.body.classList.remove('scrolling'), 450); }, { passive: true }); })();
 
 /* =================== SCREENS =================== */
 const SCREENS = {};
