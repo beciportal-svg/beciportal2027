@@ -120,6 +120,7 @@ case 'home':
         'unpaid' => (int)val("SELECT COUNT(*) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
         'unpaidSum' => (float)val("SELECT COALESCE(SUM(total),0) FROM invoices WHERE $wi AND status = 'unpaid'", $pi),
         'agenciesPending' => is_staff() ? (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'") : 0,
+        'holds' => is_staff() ? (ensure_schema() ?: (int)val("SELECT COUNT(*) FROM holds WHERE status = 'active' AND expires_at > ?", [now()])) : 0,
     ];
     $up = all("SELECT s.id, s.no, s.name, s.campus, s.start_date, s.weeks, s.status, a.name AS agency, c.name AS course FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id
         WHERE $w AND s.source = 'portal' AND s.status IN ('pending','confirmed') AND s.start_date >= ? ORDER BY s.start_date LIMIT 6", array_merge($p, [today()]));
@@ -166,8 +167,43 @@ case 'rooms':
     if (!valid_date($start)) fail('Choose a check-in date.');
     $grid = [];
     foreach (all('SELECT id, campus, rooms, cap FROM room_types WHERE active = 1 ORDER BY sort, id') as $r)
-        $grid[$r['campus']][$r['id']] = ['free' => free_beds($r['campus'], (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms'], 'beds' => (int)$r['rooms'] * (int)$r['cap']];
+        $grid[$r['campus']][$r['id']] = ['free' => free_beds($r['campus'], (int)$r['id'], $start, $weeks), 'held' => held_beds($r['campus'], (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms'], 'beds' => (int)$r['rooms'] * (int)$r['cap']];
     out(['grid' => $grid, 'end' => end_date($start, $weeks)]);
+
+/* ---------------- room holds (Sales manager, Super user) ---------------- */
+case 'holds':
+    $m = need('super', 'sales');
+    ensure_schema();
+    q("UPDATE holds SET status = 'expired' WHERE status = 'active' AND expires_at <= ?", [now()]);
+    $list = all("SELECT h.*, r.name AS room, r.building, r.cap, a.name AS agency, u.name AS by_name FROM holds h JOIN room_types r ON r.id = h.room_type_id LEFT JOIN agencies a ON a.id = h.agency_id LEFT JOIN users u ON u.id = h.created_by
+        WHERE h.status = 'active' OR h.expires_at > ? ORDER BY CASE h.status WHEN 'active' THEN 0 ELSE 1 END, h.expires_at", [date('Y-m-d H:i:s', strtotime('-3 days'))]);
+    foreach ($list as &$h) $h['left'] = $h['status'] === 'active' ? max(0, strtotime($h['expires_at']) - time()) : 0;
+    out(['list' => $list, 'hours' => HOLD_HOURS]);
+
+case 'hold_add':
+    $m = need('super', 'sales');
+    ensure_schema();
+    $campus = str('campus'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $beds = max(1, min(40, int_('beds') ?: 1));
+    if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$room, $campus])) fail('Choose campus, room type and dates.');
+    if ($start < today()) fail('The start date is in the past.');
+    $free = free_beds($campus, $room, $start, $weeks);
+    if ($free < $beds) fail($free > 0 ? "Only $free bed(s) are free for these dates." : 'No beds are free for these dates.');
+    $aid = int_('agency') ?: null;
+    if ($aid && !one('SELECT id FROM agencies WHERE id = ?', [$aid])) $aid = null;
+    $exp = date('Y-m-d H:i:s', time() + HOLD_HOURS * 3600);
+    q('INSERT INTO holds (campus, room_type_id, beds, start_date, weeks, end_date, agency_id, note, created_by, created_at, expires_at, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$campus, $room, $beds, $start, $weeks, end_date($start, $weeks), $aid, str('note', 300), $m['id'], now(), $exp, 'active']);
+    logit('hold', "$campus room #$room · $beds bed(s) · $start · until $exp");
+    out(['msg' => "Held $beds bed(s) until " . date('M j, g:i A', strtotime($exp))]);
+
+case 'hold_release':
+    $m = need('super', 'sales');
+    ensure_schema();
+    $h = one("SELECT * FROM holds WHERE id = ? AND status = 'active'", [int_('id')]);
+    if (!$h) fail('This hold has already ended.');
+    q("UPDATE holds SET status = 'released' WHERE id = ?", [$h['id']]);
+    logit('hold_release', 'hold #' . $h['id']);
+    out(['msg' => 'Hold released · the beds are free again']);
 
 /* ---------------- registration (with document upload) ---------------- */
 case 'register':
@@ -179,7 +215,13 @@ case 'register':
     if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
     if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
     if ($f['start'] < today()) fail('The start date is in the past.');
-    if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks']) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
+    /* registering from a hold: that hold's bed is used for this student */
+    $hold = null;
+    if (($hid = int_('hold')) && in_array($m['role'], ['super', 'sales'], true)) {
+        ensure_schema();
+        $hold = one("SELECT * FROM holds WHERE id = ? AND status = 'active' AND expires_at > ? AND campus = ? AND room_type_id = ?", [$hid, now(), $f['campus'], $f['room']]);
+    }
+    if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks'], 0, $hold ? (int)$hold['id'] : 0) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
     // documents: passport copy and application form are required
     $kinds = ['passport' => 'Passport copy', 'application' => 'Application form', 'flight' => 'Flight itinerary', 'other' => 'Other'];
     $ok = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
@@ -203,6 +245,7 @@ case 'register':
         if (!move_uploaded_file($u['tmp_name'], UPLOADS . '/' . $stored)) { db()->rollBack(); fail('Could not save the documents. Please try again.'); }
         q('INSERT INTO documents (student_id, kind, orig_name, stored, size, mime, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?)', [$sid, $label, mb_substr(basename($u['name']), 0, 200), $stored, (int)$u['size'], $mime, $m['id'], now()]);
     }
+    if ($hold) q("UPDATE holds SET status = CASE WHEN beds <= 1 THEN 'used' ELSE status END, beds = beds - 1 WHERE id = ?", [$hold['id']]);
     db()->commit();
     logit('register', "$no {$f['name']}");
     out(['id' => $sid, 'no' => $no]);

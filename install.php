@@ -19,6 +19,7 @@ function schema(string $driver): array {
         "CREATE TABLE students (id $id, no VARCHAR(20) NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), source VARCHAR(16) NOT NULL DEFAULT 'portal', educare_id VARCHAR(60) NULL, created_by $ref NULL, name VARCHAR(160) NOT NULL, gender VARCHAR(1) NOT NULL DEFAULT '', dob DATE NULL, nationality VARCHAR(60) NOT NULL DEFAULT '', passport VARCHAR(40) NOT NULL DEFAULT '', campus VARCHAR(16) NOT NULL DEFAULT '', course_id $ref NULL, room_type_id $ref NULL, meal VARCHAR(40) NOT NULL DEFAULT '', start_date DATE NULL, weeks INT NOT NULL DEFAULT 0, end_date DATE NULL, emer_name VARCHAR(160) NOT NULL DEFAULT '', emer_contact VARCHAR(160) NOT NULL DEFAULT '', notes TEXT, status VARCHAR(16) NOT NULL DEFAULT 'pending', reason VARCHAR(500) NOT NULL DEFAULT '', decided_by $ref NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE documents (id $id, student_id $ref NOT NULL REFERENCES students(id), kind VARCHAR(40) NOT NULL, orig_name VARCHAR(200) NOT NULL, stored VARCHAR(80) NOT NULL, size INT NOT NULL, mime VARCHAR(60) NOT NULL, uploaded_by $ref NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE invoices (id $id, no VARCHAR(20) NOT NULL UNIQUE, student_id $ref NOT NULL REFERENCES students(id), agency_id $ref NOT NULL REFERENCES agencies(id), issue_date DATE NOT NULL, due_date DATE NOT NULL, total DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'unpaid', paid_at DATETIME NULL, lines_json TEXT NOT NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL REFERENCES room_types(id), beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t",
         "CREATE TABLE activity (id $id, user_id $ref NULL, what VARCHAR(60) NOT NULL, detail VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$t",
         "CREATE TABLE attempts (ip VARCHAR(64) NOT NULL PRIMARY KEY, n INT NOT NULL DEFAULT 0, until DATETIME NULL)$t",
         "CREATE INDEX st_agency ON students (agency_id)",
@@ -46,6 +47,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (schema($driver) as $sql) $pdo->exec($sql);
             $ins = fn($sql, $p) => $pdo->prepare($sql)->execute($p);
             $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['reg_fee', '100']);
+            $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['schema', '2']);
             $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)"]);
             foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);

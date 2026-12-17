@@ -123,16 +123,34 @@ function price(int $course, int $room, int $weeks, int $n = 1): array {
 /* a stay of N weeks runs from the start date (Monday) to the Friday/Saturday of the last week */
 function end_date(string $start, int $weeks): string { return date('Y-m-d', strtotime($start . ' +' . ($weeks * 7 - 2) . ' days')); }
 /* open beds for a campus + room type between two dates (pending and confirmed students hold a bed) */
-function free_beds(string $campus, int $room, string $start, int $weeks, int $skip = 0): int {
+function free_beds(string $campus, int $room, string $start, int $weeks, int $skip = 0, int $skipHold = 0): int {
     $r = one('SELECT cap, rooms FROM room_types WHERE id = ? AND campus = ?', [$room, $campus]);
     if (!$r) return 0;
     $cap = (int)$r['cap']; $rooms = (int)$r['rooms'];
     $end = end_date($start, $weeks);
     $used = (int)val("SELECT COUNT(*) FROM students WHERE campus = ? AND room_type_id = ? AND status IN ('pending','confirmed') AND id <> ? AND start_date <= ? AND end_date >= ?",
         [$campus, $room, $skip, $end, $start]);
-    return $rooms * $cap - $used;
+    return $rooms * $cap - $used - held_beds($campus, $room, $start, $weeks, $skipHold);
 }
 function valid_date(string $d): bool { $t = DateTime::createFromFormat('Y-m-d', $d); return $t && $t->format('Y-m-d') === $d; }
+
+/* ---------- room holds: a manager blocks beds for 24 hours, then they are free again by themselves ---------- */
+const HOLD_HOURS = 24;
+function held_beds(string $campus, int $room, string $start, int $weeks, int $skip = 0): int {
+    ensure_schema();
+    return (int)val("SELECT COALESCE(SUM(beds),0) FROM holds WHERE campus = ? AND room_type_id = ? AND status = 'active' AND expires_at > ? AND id <> ? AND start_date <= ? AND end_date >= ?",
+        [$campus, $room, now(), $skip, end_date($start, $weeks), $start]);
+}
+/* adds tables that came after the first install (safe to run often) */
+function ensure_schema(): void {
+    static $done = false; if ($done) return; $done = true;
+    if ((int)setting('schema', '1') >= 2) return;
+    $sqlite = cfg('driver') === 'sqlite';
+    $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
+    $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    db()->exec("CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL, beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t");
+    setting_set('schema', '2');
+}
 
 /* ---------- EduCare link (read-only API that EduCare provides – see EDUCARE-API.md) ---------- */
 function educare_on(): bool { return trim((string)setting('educare_url', '')) !== '' && trim((string)setting('educare_key', '')) !== ''; }

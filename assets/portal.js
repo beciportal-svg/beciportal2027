@@ -124,7 +124,7 @@ async function refreshCounts() {
 }
 function route() {
   let k = (location.hash || '#home').slice(1).split('?')[0];
-  if (!MENU[ROLE].includes(k)) k = 'home';
+  if (!MENU[ROLE].includes(k) && !(k === 'register' && (ROLE === 'super' || ROLE === 'sales'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -143,6 +143,7 @@ function todos(d) {
   if (ROLE !== 'agent') {
     T.push({ i: 'approvals', c: '#e8762c', t: 'Registrations to review', n: s.pending, go: 'approvals' });
     T.push({ i: 'agencies', c: '#7b4fd6', t: 'New agency requests', n: s.agenciesPending, go: 'agencies?pending' });
+    T.push({ i: 'rooms', c: '#5b3db5', t: 'Rooms on hold (24 h)', n: s.holds || 0, go: 'rooms' });
   } else {
     T.push({ i: 'clock', c: '#e8762c', t: 'Waiting for BECI approval', n: s.pending, go: 'students?pending' });
   }
@@ -272,11 +273,13 @@ SCREENS.quote = async () => {
 let RS = null;
 SCREENS.rooms = async () => {
   const r = RS || { start: nextMonday(), weeks: 8 };
-  paint(head('Room Check', 'Open beds at each campus for your dates. Pending and confirmed students already hold a bed.') + `
+  const staff = ROLE !== 'agent';
+  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates. Pending and confirmed students already hold a bed.', staff ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '') + `
   <form class="card" id="rf" style="margin-bottom:18px"><div class="fg"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start)}"></label>
     <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label></div></form>
   <section class="card"><div class="ch"><h2 id="rh">Availability</h2><span class="note">Updated ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span></div><div id="rout"><div class="sk"></div></div>
-    <div class="legend"><span style="--c:var(--g2)">Open (3+ beds)</span><span style="--c:var(--amber)">Limited (1–2 beds)</span><span style="--c:var(--red)">Full</span></div></section>`);
+    <div class="legend"><span style="--c:var(--g2)">Open (3+ beds)</span><span style="--c:var(--amber)">Limited (1–2 beds)</span><span style="--c:var(--red)">Full</span>${staff ? '<span style="--c:#7b4fd6">On hold (24 h)</span>' : ''}</div></section>
+  ${staff ? '<section class="card" style="margin-top:18px"><div class="ch"><h2>Room Holds</h2><span class="note">Each hold lasts 24 hours</span></div><div id="hout"><div class="sk"></div></div></section>' : ''}`);
   const f = $('#rf');
   const load = async () => {
     RS = { start: f.start.value, weeks: f.weeks.value };
@@ -285,11 +288,53 @@ SCREENS.rooms = async () => {
       if (!$('#rout')) return;
       $('#rh').textContent = `${fd(RS.start)} – ${fd(d.end)}`;
       $('#rout').innerHTML = `<div class="g3">${B.campuses.map(c => `<div class="rcard"><h3>${camp(c)}</h3>${roomsOf(c).map(x => { const g = d.grid[c]?.[x.id] || { free: 0, rooms: 0, beds: 0 }; const n = g.free, k = n <= 0 ? 'full' : n <= 2 ? 'lim' : 'ok';
-          return `<div class="rrow"><div><b>${esc(rname(x))}</b><small>${x.cap} pax · ${g.rooms} room${g.rooms === 1 ? '' : 's'} · ${g.beds} beds</small></div><span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}</span></div>`; }).join('') || '<p class="note">No room types.</p>'}</div>`).join('')}</div>`;
+          return `<div class="rrow"><div><b>${esc(rname(x))}</b><small>${x.cap} pax · ${g.rooms} room${g.rooms === 1 ? '' : 's'} · ${g.beds} beds${staff && g.held ? ` · <span class="held">${g.held} on hold</span>` : ''}</small></div><span class="rr">${staff && n > 0 ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${c}">Hold</button>` : ''}<span class="cell ${k}">${n <= 0 ? 'Full' : n + ' free'}</span></span></div>`; }).join('') || '<p class="note">No room types.</p>'}</div>`).join('')}</div>`;
     } catch (e) { $('#rout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
-  f.addEventListener('change', load); load();
+  f.addEventListener('change', () => { load(); }); load();
+  if (!staff) return;
+  const loadHolds = async () => {
+    try {
+      const { list } = await api('holds'); if (!$('#hout')) return;
+      $('#hout').innerHTML = list.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Room</th><th>Beds</th><th>Dates</th><th>For</th><th>Ends</th><th></th></tr></thead><tbody>${list.map(h => { const on = h.status === 'active';
+        return `<tr class="${on ? '' : 'gone'}"><td>${camp(h.campus)} <b>${esc(rname({ campus: h.campus, building: h.building, name: h.room }))}</b></td><td class="m2">${h.beds} bed${h.beds == 1 ? '' : 's'}</td><td class="nw m2">${fds(h.start_date)} · ${h.weeks} wks</td>
+          <td class="m2">${esc(h.agency || '')}${h.note ? `<small>${esc(h.note)}</small>` : ''}<small>by ${esc(h.by_name || '')}</small></td>
+          <td class="mr">${on ? `<span class="st hold" data-left="${h.left}">${left(h.left)}</span>` : `<span class="st off">${esc({ expired: 'Expired', released: 'Released', used: 'Registered' }[h.status] || h.status)}</span>`}</td>
+          <td class="nw m2">${on ? `<button class="b p" type="button" data-hreg='${esc(JSON.stringify({ hold: h.id, campus: h.campus, room: h.room_type_id, start: h.start_date, weeks: h.weeks, agency: h.agency_id }))}'>Register</button> <button class="b" type="button" data-hrel="${h.id}">Release</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+        : '<p class="empty">No rooms on hold. Use "Hold" next to a room type to keep beds for 24 hours.</p>';
+    } catch (e) { if ($('#hout')) $('#hout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+  };
+  loadHolds();
+  clearInterval(window.__holdT); window.__holdT = setInterval(() => { if (!$('#hout')) return clearInterval(window.__holdT); let reload = false;
+    $$('#hout [data-left]').forEach(el => { const n = Math.max(0, +el.dataset.left - 30); el.dataset.left = n; el.textContent = left(n); if (!n) reload = true; }); if (reload) { load(); loadHolds(); } }, 30000);
+  const after = () => { load(); loadHolds(); refreshCounts(); };
+  $('#holdNew').onclick = () => holdSheet({ campus: 'City', start: RS.start, weeks: RS.weeks }, after);
+  view.querySelector('.vin').addEventListener('click', async e => {
+    const h = e.target.closest('[data-hold]'); if (h) return holdSheet({ campus: h.dataset.camp, room: h.dataset.hold, start: RS.start, weeks: RS.weeks }, after);
+    const r = e.target.closest('[data-hrel]'); if (r) { if (!await confirmSheet('Release this hold?', 'The beds become free for everyone right away.', 'Release')) return; try { toast((await api('hold_release', { id: +r.dataset.hrel })).msg); after(); } catch (er) { toast(er.message); } return; }
+    const g = e.target.closest('[data-hreg]'); if (g) { REG = JSON.parse(g.dataset.hreg); go('register'); }
+  });
 };
+const left = sec => { sec = Math.max(0, +sec || 0); if (!sec) return 'Ending…'; const h = Math.floor(sec / 3600), m = Math.ceil((sec % 3600) / 60); return (h ? h + 'h ' : '') + (m === 60 ? '59' : m) + 'm left'; };
+async function holdSheet(p, done) {
+  if (!AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
+  const el = sheet('Hold a room for 24 hours', `<form id="hf" class="fg">
+    <label class="f">Campus<select name="campus">${opts(B.campuses.map(c => [c, c + ' Campus']), p.campus)}</select></label>
+    <label class="f">Room type<select name="room"></select></label>
+    <label class="f">Start date<input type="date" name="start" value="${esc(p.start || nextMonday())}" min="${esc(B.today)}"></label>
+    <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), p.weeks || 8)}</select></label>
+    <label class="f">Beds<input type="number" name="beds" min="1" max="40" value="1"></label>
+    <label class="f"><span>For agency <small>(optional)</small></span><select name="agency">${opts([['', '—'], ...AGS.map(a => [a.id, a.name])], '')}</select></label>
+    <label class="f" style="grid-column:1/-1"><span>Note <small>(student name, reason…)</small></span><input type="text" name="note" maxlength="300"></label></form>
+    <div class="avl" id="hav"></div><p class="note">The beds are blocked for everyone for <b>24 hours</b>, then they become free again by themselves. Use <b>Register</b> on the hold to turn it into a registration.</p>`,
+    '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="hGo">Hold for 24 hours</button>');
+  const f = $('#hf', el);
+  const rooms = sel => { f.room.innerHTML = opts(roomsOf(f.campus.value).map(r => [r.id, `${rname(r)} (${r.cap} pax)`]), sel || firstRoom(f.campus.value)); };
+  const chk = debounce(async () => { try { const r = await api('quote_calc', { campus: f.campus.value, course: B.courses[0]?.id, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 }); $('#hav', el).innerHTML = bedPill(r.free) + `<span>${fd(f.start.value)} – ${fd(r.end)}</span>`; $('#hGo', el).disabled = r.free < (+f.beds.value || 1); } catch (e) { $('#hav', el).textContent = e.message; } });
+  rooms(p.room); chk();
+  f.campus.onchange = () => { rooms(); chk(); }; f.addEventListener('input', chk); f.addEventListener('change', chk);
+  $('#hGo', el).onclick = async () => { try { toast((await api('hold_add', Object.fromEntries(new FormData(f)))).msg); closeSheet(); done && done(); } catch (e) { toast(e.message); } };
+}
 
 /* ---------- Register student ---------- */
 let REG = null, AGS = null;
@@ -300,7 +345,8 @@ SCREENS.register = async () => {
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   paint(head('Student Registration', 'BECI reviews every registration. When it is approved, the invoice appears in Invoices.') + `
   <div class="g2"><form class="card" id="rgf" novalidate>
-    ${ROLE !== 'agent' ? `<fieldset class="fs"><legend><i>★</i>Agency</legend><label class="f">Register for<select name="agency" required>${opts([['', 'Choose the agency…'], ...AGS.map(a => [a.id, a.name])], '')}</select></label></fieldset>` : ''}
+    ${p.hold ? `<input type="hidden" name="hold" value="${esc(p.hold)}"><div class="avl" style="margin-bottom:14px"><span class="st hold">From a hold</span><span>This registration uses one of the held beds.</span></div>` : ''}
+    ${ROLE !== 'agent' ? `<fieldset class="fs"><legend><i>★</i>Agency</legend><label class="f">Register for<select name="agency" required>${opts([['', 'Choose the agency…'], ...AGS.map(a => [a.id, a.name])], p.agency || '')}</select></label></fieldset>` : ''}
     <fieldset class="fs"><legend><i>1</i>Student profile</legend><div class="fg">
       <label class="f"><span>Full name (as on passport) <span class="req">*</span></span><input type="text" name="name" required maxlength="160" autocomplete="off"></label>
       <label class="f"><span>Gender <span class="req">*</span></span><select name="gender">${opts([['F', 'Female'], ['M', 'Male']], 'F')}</select></label>
@@ -341,10 +387,10 @@ SCREENS.register = async () => {
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
-    const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0, docs: !!(f.doc_passport.files.length && f.doc_application.files.length) };
+    const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
     const all4 = Object.values(ok).every(Boolean); $('#rstate').textContent = all4 ? 'Ready' : 'Draft'; $('#rstate').className = 'st ' + (all4 ? 'ok' : 'pending');
-    $('#rgo').disabled = free < 1;
+    $('#rgo').disabled = free < 1 && !p.hold;
   }, 200);
   f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();

@@ -478,3 +478,11 @@ body{background:var(--bg)}
 .lvs i.me em{color:#7b4fd6}
 .cert{display:grid;gap:8px;justify-items:start}.cert i{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:color-mix(in srgb,#0e7490 14%,transparent);color:#0e7490}.cert i svg{width:26px;height:26px}.cert b{font-size:16px}
 @media print{.side,.top,.tabbar,.mbfab,.ban,.pact,.demo{display:none!important}.shell{display:block}main#view{padding:0}}
+
+/* room holds */
+.rr{display:flex;align-items:center;gap:8px}.rrow .hb{padding:6px 12px;font-size:13px;border-color:color-mix(in srgb,#7b4fd6 40%,var(--line));color:#5b3db5}
+.rrow .hb:hover{background:color-mix(in srgb,#7b4fd6 10%,var(--card))}
+.held{color:#7b4fd6;font-weight:700}
+.st.hold{background:color-mix(in srgb,#7b4fd6 14%,var(--card));color:#5b3db5}
+@media (prefers-color-scheme:dark){.st.hold,.held,.rrow .hb{color:#c6b2ff}}
+tr.gone td{opacity:.55}
