@@ -61,12 +61,62 @@ function boot_web(): void {
     header('X-Robots-Tag: noindex, nofollow');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $GLOBALS['BP_SECURE'] = $secure;
+    /* sessions live in a private folder, so the hosting does not end them early (its default is 24 minutes) */
+    $sp = UPLOADS . '/sessions'; if (!is_dir($sp)) @mkdir($sp, 0700, true);
+    if (is_dir($sp) && is_writable($sp)) { ini_set('session.save_path', $sp); ini_set('session.gc_maxlifetime', (string)(9 * 3600)); }
+    ini_set('session.use_strict_mode', '1');
     session_name('beciportal');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(24));
-    // signed out after 8 hours
-    if (!empty($_SESSION['uid']) && time() - ($_SESSION['at'] ?? 0) > 8 * 3600) { $_SESSION = []; session_regenerate_id(true); }
+    if (!empty($_SESSION['uid'])) {
+        $idle = time() - ($_SESSION['seen'] ?? $_SESSION['at'] ?? 0);
+        // not remembered: signed out after 30 minutes without activity, and after 8 hours in any case
+        if (empty($_SESSION['rm']) && ($idle > IDLE_MIN * 60 || time() - ($_SESSION['at'] ?? 0) > 8 * 3600)) { $_SESSION = ['csrf' => bin2hex(random_bytes(24)), 'out' => 'idle']; session_regenerate_id(true); }
+        else $_SESSION['seen'] = time();
+    }
+    if (empty($_SESSION['uid'])) remember_login();
+}
+/* ---------- remember me: a 30-day token for one device (stored hashed, swapped on every use) ---------- */
+const IDLE_MIN = 30; const REMEMBER_DAYS = 30;
+function rm_cookie(string $val, int $until): void {
+    setcookie('bp_rm', $val, ['expires' => $until, 'path' => '/', 'secure' => !empty($GLOBALS['BP_SECURE']), 'httponly' => true, 'samesite' => 'Lax']);
+}
+function remember_new(array $u): void {
+    ensure_schema();
+    $sel = bin2hex(random_bytes(9)); $val = bin2hex(random_bytes(32)); $exp = time() + REMEMBER_DAYS * 86400;
+    q('INSERT INTO tokens (user_id, selector, vhash, uv, ua, created_at, expires_at, last_used) VALUES (?,?,?,?,?,?,?,?)',
+        [$u['id'], $sel, hash('sha256', $val), (int)$u['v'], device_name(), now(), date('Y-m-d H:i:s', $exp), now()]);
+    rm_cookie("$sel:$val", $exp); $_SESSION['rm'] = $sel;
+    if (mt_rand(1, 20) === 1) q('DELETE FROM tokens WHERE expires_at < ?', [now()]);
+}
+function remember_login(): void {
+    $c = (string)($_COOKIE['bp_rm'] ?? ''); if (!preg_match('/^([a-f0-9]{18}):([a-f0-9]{64})$/', $c, $mm)) return;
+    try { ensure_schema(); $t = one('SELECT * FROM tokens WHERE selector = ?', [$mm[1]]); } catch (Throwable $e) { return; }
+    $bad = function () use ($t) { if ($t) q('DELETE FROM tokens WHERE id = ?', [$t['id']]); rm_cookie('', time() - 3600); };
+    if (!$t || $t['expires_at'] < now()) { $bad(); return; }
+    if (!hash_equals($t['vhash'], hash('sha256', $mm[2]))) { q('DELETE FROM tokens WHERE user_id = ?', [$t['user_id']]); q('UPDATE users SET v = v + 1 WHERE id = ?', [$t['user_id']]); rm_cookie('', time() - 3600); return; } // stolen or old copy: sign out every device of this account
+    $u = one('SELECT u.*, a.status AS ast FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.id = ?', [$t['user_id']]);
+    if (!$u || !(int)$u['active'] || (int)$u['v'] !== (int)$t['uv'] || ($u['role'] === 'agent' && $u['ast'] !== 'approved')) { $bad(); return; }
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int)$u['id']; $_SESSION['uv'] = (int)$u['v']; $_SESSION['at'] = time(); $_SESSION['seen'] = time(); $_SESSION['rm'] = $t['selector'];
+    $_SESSION['csrf'] = bin2hex(random_bytes(24));
+    $val = bin2hex(random_bytes(32)); $exp = strtotime($t['expires_at']);
+    q('UPDATE tokens SET vhash = ?, last_used = ?, ua = ? WHERE id = ?', [hash('sha256', $val), now(), device_name(), $t['id']]);
+    rm_cookie($t['selector'] . ':' . $val, $exp);
+}
+function remember_forget(): void {
+    if (!empty($_SESSION['rm'])) q('DELETE FROM tokens WHERE selector = ?', [(string)$_SESSION['rm']]);
+    $c = (string)($_COOKIE['bp_rm'] ?? ''); if ($c && strpos($c, ':')) q('DELETE FROM tokens WHERE selector = ?', [explode(':', $c)[0]]);
+    rm_cookie('', time() - 3600);
+}
+/* a short, readable device name, e.g. "Chrome on Windows" */
+function device_name(): string {
+    $a = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $b = preg_match('/Edg\//', $a) ? 'Edge' : (preg_match('/OPR\//', $a) ? 'Opera' : (preg_match('/SamsungBrowser/', $a) ? 'Samsung Internet' : (preg_match('/Chrome\//', $a) ? 'Chrome' : (preg_match('/Firefox\//', $a) ? 'Firefox' : (preg_match('/Safari\//', $a) ? 'Safari' : 'Browser')))));
+    $o = preg_match('/iPhone/', $a) ? 'iPhone' : (preg_match('/iPad/', $a) ? 'iPad' : (preg_match('/Android/', $a) ? 'Android' : (preg_match('/Windows/', $a) ? 'Windows' : (preg_match('/Mac OS X/', $a) ? 'Mac' : (preg_match('/Linux/', $a) ? 'Linux' : 'a device')))));
+    return "$b on $o";
 }
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
@@ -103,7 +153,7 @@ function login_fail(): void {
 function login_ok(array $u): void {
     q('DELETE FROM attempts WHERE ip = ?', [ip()]);
     session_regenerate_id(true);
-    $_SESSION['uid'] = (int)$u['id']; $_SESSION['uv'] = (int)$u['v']; $_SESSION['at'] = time();
+    $_SESSION['uid'] = (int)$u['id']; $_SESSION['uv'] = (int)$u['v']; $_SESSION['at'] = time(); $_SESSION['seen'] = time(); unset($_SESSION['rm'], $_SESSION['out']);
     $_SESSION['csrf'] = bin2hex(random_bytes(24));
     q('UPDATE users SET last_login = ? WHERE id = ?', [now(), $u['id']]);
 }
@@ -147,7 +197,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 7) return;
+    if ($ver >= 8) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -157,7 +207,8 @@ function ensure_schema(): void {
     if ($ver < 5) add_country(db(), $sqlite);
     if ($ver < 6) add_col(db(), $sqlite, 'users', 'pages', 'VARCHAR(300) NULL');
     if ($ver < 7) add_col(db(), $sqlite, 'users', 'photo', 'VARCHAR(40) NULL');
-    setting_set('schema', '7');
+    if ($ver < 8) db()->exec("CREATE TABLE IF NOT EXISTS tokens (id $id, user_id $ref NOT NULL, selector VARCHAR(32) NOT NULL UNIQUE, vhash VARCHAR(64) NOT NULL, uv INT NOT NULL DEFAULT 1, ua VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, last_used DATETIME NULL)$t");
+    setting_set('schema', '8');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)

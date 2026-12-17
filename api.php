@@ -43,7 +43,7 @@ function photo_url(array $u): string { return !empty($u['photo']) ? 'api.php?a=a
 function photo_path(int $id): string { return UPLOADS . '/avatars/u' . $id . '.jpg'; }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'photo' => photo_url($m), 'since' => substr((string)$m['created_at'], 0, 10), 'mcampus' => (string)($m['campus'] ?? ''), 'mcountry' => (string)($m['country'] ?? ''), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'remember' => !empty($_SESSION['rm']), 'idle' => IDLE_MIN, 'photo' => photo_url($m), 'since' => substr((string)$m['created_at'], 0, 10), 'mcampus' => (string)($m['campus'] ?? ''), 'mcountry' => (string)($m['country'] ?? ''), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -94,11 +94,32 @@ case 'login':
     if ($u['role'] === 'agent' && $u['ast'] === 'pending') fail('Your agency is waiting for BECI to approve it. We will email you.');
     if (!(int)$u['active'] || ($u['role'] === 'agent' && $u['ast'] !== 'approved')) fail('This account is turned off. Please contact BECI.');
     login_ok($u);
+    if (!empty($IN['remember'])) remember_new($u);
+    logit('login', device_name() . (!empty($IN['remember']) ? ' · remembered' : ''));
     out([]);
 
 case 'logout':
-    $_SESSION = []; session_regenerate_id(true);
+    remember_forget();
+    $_SESSION = ['csrf' => bin2hex(random_bytes(24))] + (str('why') === 'idle' ? ['out' => 'idle'] : []); session_regenerate_id(true);
     out([]);
+
+case 'ping':   // keeps an active page signed in (activity without other requests)
+    need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
+    out([]);
+
+case 'sessions':   // remembered devices of my account
+    $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
+    $list = all('SELECT selector, ua, created_at, last_used, expires_at FROM tokens WHERE user_id = ? AND expires_at > ? AND uv = ? ORDER BY last_used DESC', [$m['id'], now(), (int)$m['v']]);
+    foreach ($list as &$t) { $t['current'] = ($t['selector'] === ($_SESSION['rm'] ?? '')); unset($t['selector']); }
+    out(['list' => $list, 'remember' => !empty($_SESSION['rm']), 'idle' => IDLE_MIN, 'device' => device_name(), 'last' => $m['last_login']]);
+
+case 'sessions_end':   // sign out on all other devices (this one stays)
+    $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
+    q('UPDATE users SET v = v + 1 WHERE id = ?', [$m['id']]); $_SESSION['uv'] = (int)$m['v'] + 1;
+    q('DELETE FROM tokens WHERE user_id = ? AND selector <> ?', [$m['id'], (string)($_SESSION['rm'] ?? '')]);
+    q('UPDATE tokens SET uv = ? WHERE user_id = ?', [(int)$m['v'] + 1, $m['id']]);
+    logit('sessions_end', 'signed out on all other devices');
+    out(['msg' => 'Signed out on all other devices. This device stays signed in.']);
 
 case 'signup':
     ensure_schema();
@@ -151,6 +172,7 @@ case 'pw_change':
     if (strlen($new) < 8) fail('The new password needs at least 8 characters.');
     q('UPDATE users SET hash = ?, must_change = 0, v = v + 1 WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $m['id']]);
     $_SESSION['uv'] = (int)$m['v'] + 1;
+    q('DELETE FROM tokens WHERE user_id = ? AND selector <> ?', [$m['id'], (string)($_SESSION['rm'] ?? '')]); q('UPDATE tokens SET uv = ? WHERE user_id = ?', [(int)$m['v'] + 1, $m['id']]);
     logit('password', 'changed own password');
     out(['msg' => 'Password changed.']);
 

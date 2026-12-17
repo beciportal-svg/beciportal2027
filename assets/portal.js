@@ -144,7 +144,7 @@ async function start() {
   if (ROLE === 'student' && B.educare) $('#accM [data-go=pw]').hidden = true;
   if (ROLE === 'student') { $('.sbrand b').textContent = 'Student Portal'; $('.sbrand small').textContent = 'BECI International Academy'; $('.ttl').lastChild.textContent = 'Student Portal'; $('#meChip').textContent = nice(ME.name); }
   buildNav();
-  themeInit();
+  themeInit(); idleWatch();
   try { history.replaceState({ v: NAVV }, '', location.pathname + location.search); } catch (e) {}
   addEventListener('popstate', e => { NAVV = (e.state && e.state.v) || 'home'; try { sessionStorage.setItem('bp_view', NAVV); } catch (er) {} document.dispatchEvent(new Event('bp:nav')); route(); });
   /* every in-app link (#page) changes page without showing it in the address bar */
@@ -668,7 +668,7 @@ SCREENS.agencies = async () => {
   const draw = () => {
     const q = AF.q.toLowerCase(), L = list.filter(a => cOk(a) && (!AF.st || a.status === AF.st) && (!q || (a.name + ' ' + a.country).toLowerCase().includes(q)));
     $('#agout').innerHTML = L.length ? `<div class="tw"><table class="t stack"><thead><tr><th>Agency</th><th>Country</th><th>Contact</th><th>Students</th><th>Status</th><th></th></tr></thead><tbody>
-      ${L.map(a => `<tr><td><b>${esc(a.name)}</b><small>${a.source === 'educare' ? 'From EduCare' : 'Signed up on beciportal'}</small></td><td class="m2">${esc(a.country || '—')}</td><td class="m2">${esc(a.contact || '—')}${a.email ? `<small>${esc(a.email)}</small>` : ''}</td>
+      ${L.map(a => `<tr><td><b>${esc(a.name)}</b><small>${a.source === 'educare' ? 'From EduCare' : 'Signed up on beciportal'}</small></td><td class="m2">${esc(a.country || '—')}</td><td class="m2">${a.contact ? esc(a.contact) : a.email ? '' : '—'}${a.email ? `<small>${esc(a.email)}</small>` : ''}</td>
         <td class="m2"><button class="lnk" type="button" data-agst="${a.id}">${a.students} student${a.students == 1 ? '' : 's'}</button>${a.pending > 0 ? ` · <span class="st pending">${a.pending} pending</span>` : ''}</td><td class="mr">${pill(a.status)}</td>
         <td class="nw m2">${a.status === 'pending' ? `<button class="b p" type="button" data-ag="${a.id}" data-do="approve">Approve</button> <button class="b d" type="button" data-ag="${a.id}" data-do="reject">Reject</button>`
           : a.status === 'approved' ? `<button class="b" type="button" data-edit="${a.id}">Edit</button> <button class="b" type="button" data-ag="${a.id}" data-do="off">Turn off</button>` : `<button class="b" type="button" data-ag="${a.id}" data-do="approve">Turn on</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No agencies match.</p>';
@@ -1034,6 +1034,27 @@ function photoSheet(u, done) {
   const del = $('#phDel', el); if (del) del.onclick = async () => { try { const r = await api('photo_del', { id: u.id }); if (mine) { ME.photo = ''; setAv(); } closeSheet(); toast(r.msg); done && done(); } catch (er) { toast(er.message, 'err'); } };
 }
 
+/* =================== AUTOMATIC SIGN-OUT (not remembered): 30 min without activity, warning 2 min before =================== */
+function idleWatch() {
+  if (!ME || ME.remember) return;
+  const LIM = (ME.idle || 30) * 60000, WARN = 120000; let last = Date.now(), lastPing = Date.now(), warned = false, tick = 0;
+  const act = () => { last = Date.now(); if (warned) return; if (Date.now() - lastPing > 4 * 60000) { lastPing = Date.now(); api('ping').catch(() => {}); } };
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(e => addEventListener(e, act, { passive: true, capture: true }));
+  const out = async () => { clearInterval(tick); try { await api('logout', { why: 'idle' }); } catch (e) {} location.replace(location.pathname); };
+  tick = setInterval(() => {
+    const left = LIM - (Date.now() - last);
+    if (left <= 0) return out();
+    if (left <= WARN && !warned) { warned = true;
+      const el = sheet('Still there? 👋', `<p style="margin:0">For your safety you will be signed out in <b id="idleT">2:00</b> because nothing happened for a while.</p><p class="note" style="margin-top:8px">Tick <b>Remember me</b> when you sign in on your own device to stay signed in.</p>`,
+        '<button class="b" type="button" id="idleOut">Sign out now</button><button class="b p" type="button" id="idleStay">Stay signed in</button>');
+      $('#idleStay', el).onclick = async () => { try { await api('ping'); } catch (e) {} last = lastPing = Date.now(); warned = false; closeSheet(); toast('You stay signed in'); };
+      $('#idleOut', el).onclick = out; }
+    if (warned) { const t = $('#idleT'); if (t) { const s2 = Math.max(0, Math.ceil(left / 1000)); t.textContent = Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0'); } }
+  }, 1000);
+  /* coming back to a sleeping tab after the limit: sign out at once */
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > LIM) out(); });
+}
+
 /* =================== MY PROFILE: everything about my own account on one page =================== */
 SCREENS.profile = SCREENS.s_profile = async () => {
   const edu = ROLE === 'student' && B.educare, realEmail = /@users\.beciportal$/.test(ME.email || '') ? '' : (ME.email || '');
@@ -1058,7 +1079,16 @@ SCREENS.profile = SCREENS.s_profile = async () => {
         <label class="f">Repeat new password<input type="password" name="new2" minlength="8" autocomplete="new-password" required></label>
         <div class="pwm" id="pwMeter"><i></i><span></span></div></div>
         <div class="acts"><label class="note pfshow"><input type="checkbox" id="pwShow"> Show passwords</label><span style="flex:1"></span><button class="b p" type="submit" disabled>Change password</button><span class="note pfst"></span></div></form>`}
+      <section class="card pfs" id="pfSec"><div class="pfh"><span class="gti">🛡️</span><div><h2>Security</h2><p class="note">Where you are signed in, and how you stay safe.</p></div></div><div id="secOut"><div class="sk" style="height:80px"></div></div></section>
     </div></div>`);
+  api('sessions').then(d => { const box = $('#secOut'); if (!box) return;
+    box.innerHTML = `<div class="secnow"><span class="secdot ${d.remember ? 'on' : ''}"></span><div><b>This device · ${esc(d.device)}</b><small>${d.remember ? 'Remembered – you stay signed in for 30 days.' : `Signs out by itself after ${d.idle} minutes without activity.`}${d.last ? ' Last sign-in ' + esc(fd(d.last)) + '.' : ''}</small></div></div>
+      ${d.list.filter(t => !t.current).length ? `<h3 class="gh" style="margin-top:14px">Other remembered devices</h3>${d.list.filter(t => !t.current).map(t => `<div class="secrow"><span>💻</span><div><b>${esc(t.ua || 'Device')}</b><small>Last used ${esc(fd(t.last_used || t.created_at))} · until ${esc(fd(t.expires_at))}</small></div></div>`).join('')}` : ''}
+      <ul class="can sectips"><li>5 wrong passwords lock sign-in for 15 minutes</li><li>Changing your password signs out every other device</li><li>Never share your password – BECI will never ask for it</li></ul>
+      <div class="acts"><button class="b" type="button" id="secEnd">Sign out on all other devices</button></div>`;
+    $('#secEnd').onclick = async () => { if (!await confirmSheet('Sign out on all other devices?', 'Phones and computers where you are signed in (also remembered ones) are signed out. This device stays signed in.', 'Sign out others')) return;
+      try { toast((await api('sessions_end')).msg); SCREENS.profile(); } catch (er) { toast(er.message, 'err'); } };
+  }).catch(() => {});
   $('#pfPh').onclick = () => photoSheet(null, () => SCREENS.profile());
   const busy = (f, on, t) => { const b = $('button[type=submit]', f); if (b) b.disabled = on; if (t != null) $('.pfst', f).textContent = t; };
   const watch = (f, ok) => { if (!f) return; const b = $('button[type=submit]', f); f.addEventListener('input', () => { b.disabled = !ok(); $('.pfst', f).textContent = ''; }); };

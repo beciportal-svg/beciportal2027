@@ -37,7 +37,8 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
         <div class="ax-f"><label for="pw" class="ax-sr">Password</label><input type="password" id="pw" autocomplete="current-password" placeholder="Password" required spellcheck="false">
           <button type="button" id="eye" class="ax-eye" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="o" d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle class="o" cx="12" cy="12" r="3"/><path class="x" d="M4 4l16 16"/></svg></button>
           <button type="submit" class="ax-go" id="go" aria-label="Sign in" disabled><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span class="sp" aria-hidden="true"></span></button></div>
-        <p class="ax-msg" id="lm" role="alert"></p>
+        <label class="ax-rm"><input type="checkbox" id="rm"><span class="ax-box" aria-hidden="true"></span><span>Remember me on this device <small>30 days · don't tick on a shared computer</small></span></label>
+        <p class="ax-msg" id="lm" role="alert"><?= !empty($_SESSION['out']) && $_SESSION['out'] === 'idle' ? 'You were signed out after 30 minutes without activity. Please sign in again.' : '' ?></p><?php unset($_SESSION['out']); ?>
       </form>
       <p class="ax-help">New partner agency? <button type="button" class="ax-link" id="toUp">Request an account</button><br>Forgot your password? Email <?= h(cfg('support')) ?></p>
     </section>
@@ -69,7 +70,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
   eye.addEventListener('click',function(){ var on=pw.type==='password'; pw.type=on?'text':'password'; eye.classList.toggle('on',on); eye.setAttribute('aria-pressed',on?'true':'false'); eye.setAttribute('aria-label',on?'Hide password':'Show password'); pw.focus(); });
   $('lf').addEventListener('submit',function(e){ e.preventDefault(); if(go.disabled||go.classList.contains('busy')) return; go.classList.add('busy'); go.disabled=true; m.textContent=''; c.classList.remove('bad');
     var fail=function(t){ go.classList.remove('busy'); go.disabled=false; m.textContent=t; void c.offsetWidth; c.classList.add('bad'); pw.select(); };
-    post('login',{username:em.value.trim(),password:pw.value}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },380); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
+    post('login',{username:em.value.trim(),password:pw.value,remember:document.getElementById('rm').checked?1:0}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },380); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
   var flip=function(up){ $('inBox').hidden=up; $('upBox').hidden=!up; c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip'); (up?$('uf').agency:em).focus(); };
   $('toUp').addEventListener('click',function(){flip(true)}); $('toIn').addEventListener('click',function(){flip(false)});
   $('uf').addEventListener('submit',function(e){ e.preventDefault(); var f=e.target, b=$('upGo'); b.disabled=true; $('um').textContent='';

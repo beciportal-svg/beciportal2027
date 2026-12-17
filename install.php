@@ -31,6 +31,7 @@ function schema(string $driver): array {
         "CREATE TABLE IF NOT EXISTS invoices (id $id, no VARCHAR(20) NOT NULL UNIQUE, student_id $ref NOT NULL REFERENCES students(id), agency_id $ref NOT NULL REFERENCES agencies(id), issue_date DATE NOT NULL, due_date DATE NOT NULL, total DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'unpaid', paid_at DATETIME NULL, lines_json TEXT NOT NULL, created_at DATETIME NOT NULL)$t",
         "CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL REFERENCES room_types(id), beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t",
         "CREATE TABLE IF NOT EXISTS activity (id $id, user_id $ref NULL, what VARCHAR(60) NOT NULL, detail VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS tokens (id $id, user_id $ref NOT NULL, selector VARCHAR(32) NOT NULL UNIQUE, vhash VARCHAR(64) NOT NULL, uv INT NOT NULL DEFAULT 1, ua VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, last_used DATETIME NULL)$t",
         "CREATE TABLE IF NOT EXISTS attempts (ip VARCHAR(64) NOT NULL PRIMARY KEY, n INT NOT NULL DEFAULT 0, until DATETIME NULL)$t",
     ];
 }
@@ -65,7 +66,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
             $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
             $set('reg_fee', '100');
-            $set('schema', '7');
+            $set('schema', '8');
             $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
             if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);
