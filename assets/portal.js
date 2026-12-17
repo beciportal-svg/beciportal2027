@@ -156,7 +156,7 @@ async function refreshCounts() {
     const T = todos(d);
     $('#bellDot').hidden = !T.some(t => t.n > 0);
     if (!refreshCounts.done) { refreshCounts.done = true; const w = T.filter(t => t.n > 0 && t.go !== 'pw');
-      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].n} · ${w[0].t}` : `${w.length} things need you`, w.length === 1 ? 'Tap to open' : w.map(t => `${t.n} ${t.t.toLowerCase()}`).join(' · '), 'info', '#' + w[0].go), 900); }
+      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].n} · ${w[0].t}` : `${w.length} things need you`, w.length === 1 ? 'Tap to open' : w.map(t => `${t.t} (${t.n})`).join(' · '), 'info', '#' + w[0].go), 900); }
     $('#bellL').innerHTML = todoList(T);
   } catch (e) {}
 }
@@ -439,7 +439,8 @@ SCREENS.register = async () => {
   if (!roomsOf(p.campus).some(r => String(r.id) === String(p.room))) p.room = firstRoom(p.campus);
   const roomOpts = (c, sel) => opts(roomsOf(c).map(r => [r.id, `${rname(r)} (${r.cap} pax)`]), sel);
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
-  paint(head('Student Registration', 'BECI reviews every registration. When it is approved, the invoice appears in Invoices.') + `
+  const ED = p.edit ? p : null;
+  paint(head(ED ? 'Edit registration ' + (ED.no || '') : 'Student Registration', ED ? 'Change anything while BECI has not decided yet. Documents you add replace the old ones of the same kind.' : 'BECI reviews every registration. When it is approved, the invoice appears in Invoices.', ED ? '<button class="b" type="button" id="rgCancel">Cancel</button>' : '') + `
   <div class="g2"><form class="card" id="rgf" novalidate>
     ${p.hold ? `<input type="hidden" name="hold" value="${esc(p.hold)}"><div class="avl" style="margin-bottom:14px"><span class="st hold">From a hold</span><span>This registration uses one of the held beds.</span></div>` : ''}
     ${ROLE !== 'agent' ? `<fieldset class="fs"><legend><i>★</i>Agency</legend><label class="f">Register for<select name="agency" required>${opts([['', 'Choose the agency…'], ...AGS.map(a => [a.id, a.name])], p.agency || '')}</select></label></fieldset>` : ''}
@@ -447,7 +448,7 @@ SCREENS.register = async () => {
       <label class="f"><span>Full name (as on passport) <span class="req">*</span></span><input type="text" name="name" required maxlength="160" autocomplete="off"></label>
       <label class="f"><span>Gender <span class="req">*</span></span><select name="gender">${opts([['F', 'Female'], ['M', 'Male']], 'F')}</select></label>
       <label class="f"><span>Date of birth <span class="req">*</span></span><input type="date" name="dob" required></label>
-      <label class="f"><span>Nationality <span class="req">*</span></span><select name="nationality">${opts(NATS.map(n => [n, n]), 'Korea')}</select></label>
+      <label class="f"><span>Nationality <span class="req">*</span></span><select name="nationality">${opts((ED && ED.nationality && !NATS.includes(ED.nationality) ? [ED.nationality, ...NATS] : NATS).map(n => [n, n]), ED?.nationality || 'Korea')}</select></label>
       <label class="f"><span>Passport no. <span class="req">*</span></span><input type="text" name="passport" required maxlength="40" autocomplete="off"></label></div></fieldset>
     <fieldset class="fs"><legend><i>2</i>Course &amp; accommodation</legend>
       <label class="f"><span>Campus <span class="req">*</span></span><div class="pick" data-pick="campus">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === p.campus}">${c}</button>`).join('')}</div></label>
@@ -461,17 +462,21 @@ SCREENS.register = async () => {
       <label class="f">Phone or email<input type="text" name="emer_contact" maxlength="160"></label></div>
       <label class="f"><span>Notes for BECI <small>(optional – roommate, diet, arrival…)</small></span><textarea name="notes" maxlength="1000"></textarea></label></fieldset>
     <fieldset class="fs"><legend><i>4</i>Documents <small style="font-weight:500;color:var(--soft)">PDF, JPG or PNG · up to 8 MB each</small></legend><div class="fg">
-      <label class="f"><span>Passport copy <span class="req">*</span></span><input type="file" name="doc_passport" accept=".pdf,.jpg,.jpeg,.png" required></label>
-      <label class="f"><span>Application form <span class="req">*</span></span><input type="file" name="doc_application" accept=".pdf,.jpg,.jpeg,.png" required></label>
+      <label class="f"><span>Passport copy ${ED ? '<small>(keep the old one or choose a new file)</small>' : '<span class="req">*</span>'}</span><input type="file" name="doc_passport" accept=".pdf,.jpg,.jpeg,.png" ${ED ? '' : 'required'}></label>
+      <label class="f"><span>Application form ${ED ? '<small>(keep the old one or choose a new file)</small>' : '<span class="req">*</span>'}</span><input type="file" name="doc_application" accept=".pdf,.jpg,.jpeg,.png" ${ED ? '' : 'required'}></label>
       <label class="f">Flight itinerary<input type="file" name="doc_flight" accept=".pdf,.jpg,.jpeg,.png"></label>
       <label class="f">Other<input type="file" name="doc_other" accept=".pdf,.jpg,.jpeg,.png"></label></div></fieldset>
   </form>
   <aside class="card sum"><div class="ch"><h2>Registration Status</h2><span class="st pending" id="rstate">Draft</span></div>
     <ul class="chk" id="chk"><li data-k="info">Student information</li><li data-k="pass">Passport details</li><li data-k="course">Course &amp; accommodation</li><li data-k="docs">Required documents</li></ul>
     <h2 style="margin:10px 0 4px">Registration Summary</h2><div id="rsum"></div>
-    <button class="b p big" type="button" id="rgo" style="width:100%">${ic('register', '')}Register student</button><p class="note" id="rmsg"></p></aside></div>`);
+    ${ED && ED.docs.length ? `<h2 style="margin:12px 0 6px">Documents on file</h2><ul class="can">${ED.docs.map(d => `<li>${esc(d.kind)} · ${esc(d.orig_name)}</li>`).join('')}</ul>` : ''}
+    <button class="b p big" type="button" id="rgo" style="width:100%">${ED ? '💾 Save changes' : ic('register', '') + 'Register student'}</button><p class="note" id="rmsg"></p></aside></div>`);
   REG = null;
   const f = $('#rgf');
+  if (ED) { ['name', 'dob', 'passport', 'emer_name', 'emer_contact', 'notes', 'meal'].forEach(k => { if (f[k] && ED[k] != null) f[k].value = ED[k]; }); if (ED.gender) f.gender.value = ED.gender; if (f.agency && ED.agency) f.agency.value = ED.agency;
+    if (f.meal && ED.meal && !f.meal.value) f.meal.insertAdjacentHTML('afterbegin', `<option value="${esc(ED.meal)}" selected>${esc(ED.meal)}</option>`);
+    f.start.min = ED.start < B.today ? ED.start : B.today; $('#rgCancel').onclick = () => { navTo('students'); setTimeout(() => studentSheet(ED.edit), 350); }; }
   const campusV = () => $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v;
   let free = 1;
   const upd = debounce(async () => {
@@ -483,7 +488,7 @@ SCREENS.register = async () => {
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
-    const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: !!(f.doc_passport.files.length && f.doc_application.files.length) };
+    const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
     const all4 = Object.values(ok).every(Boolean); $('#rstate').textContent = all4 ? 'Ready' : 'Draft'; $('#rstate').className = 'st ' + (all4 ? 'ok' : 'pending');
     $('#rgo').disabled = free < 1 && !p.hold;
@@ -493,10 +498,10 @@ SCREENS.register = async () => {
   $('#rgo').addEventListener('click', async () => {
     const miss = $$('[required]', f).find(x => x.type === 'file' ? !x.files.length : !x.value.trim());
     if (miss) { miss.focus(); miss.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'Please fill in every field marked *.'; return; }
-    const fdta = new FormData(f); fdta.set('campus', campusV());
+    const fdta = new FormData(f); fdta.set('campus', campusV()); if (ED) fdta.set('edit', ED.edit);
     const b = $('#rgo'); b.disabled = true; b.textContent = 'Sending…'; $('#rmsg').textContent = '';
-    try { const r = await api('register', fdta, true); toast(`Registered · ${r.no} · BECI will review it`); refreshCounts(); navTo('students'); setTimeout(() => studentSheet(r.id), 350); }
-    catch (e) { $('#rmsg').textContent = e.message; toast(e.message, 'err'); b.disabled = false; b.innerHTML = ic('register', '') + 'Register student'; }
+    try { const r = await api('register', fdta, true); toast(r.edited ? `Saved · ${r.no} · still waiting for BECI` : `Registered · ${r.no} · BECI will review it`); refreshCounts(); navTo('students'); setTimeout(() => studentSheet(r.id), 350); }
+    catch (e) { $('#rmsg').textContent = e.message; toast(e.message, 'err'); b.disabled = false; b.innerHTML = ED ? '💾 Save changes' : ic('register', '') + 'Register student'; }
   });
 };
 
@@ -550,10 +555,12 @@ async function studentSheet(id) {
     ${staff && s.status === 'pending' ? `<div class="avl">${bedPill(s.free)}<span>${esc(s.room)} at ${esc(s.campus)} for these dates (without this student)</span></div>
       <label class="f" id="whyBox" hidden>Reason for the agency<textarea id="why" maxlength="500" placeholder="e.g. No rooms for these dates – please choose another start date."></textarea></label>` : ''}`;
   const foot = (s.invoice ? `<a class="b" href="invoice.php?id=${s.invoice.id}" target="_blank" rel="noopener">${ic('invoices', '')}Invoice ${esc(s.invoice.no)}</a>` : '')
+    + (s.status === 'pending' && s.source !== 'educare' && (ROLE === 'agent' || staff) && (ME.pages || []).includes('register') ? `<button class="b" type="button" id="sEdit">✏️ Edit info</button>` : '')
     + (staff && s.status === 'pending' ? `<button class="b d" type="button" id="rej">Reject</button><button class="b p" type="button" id="apr">Approve &amp; issue invoice</button>` : '')
     + '<button class="b" type="button" data-close>Close</button>';
   const el = sheet(s.no || 'Student', body, foot);
   $('#apr', el)?.addEventListener('click', () => decide(s.id, 'approve'));
+  $('#sEdit', el)?.addEventListener('click', () => { closeSheet(); REG = { edit: s.id, no: s.no, agency: s.agency_id, name: s.name, gender: s.gender, dob: s.dob, nationality: s.nationality, passport: s.passport, campus: s.campus, course: s.course_id, room: s.room_type_id, meal: s.meal, start: s.start_date, weeks: s.weeks, emer_name: s.emer_name, emer_contact: s.emer_contact, notes: s.notes, docs: s.docs || [] }; go('register'); });
   $('#rej', el)?.addEventListener('click', () => { const w = $('#whyBox', el); if (w.hidden) { w.hidden = false; $('#why', el).focus(); $('#rej', el).textContent = 'Send rejection'; return; } decide(s.id, 'reject', $('#why', el).value); });
 }
 async function decide(id, d, reason) {

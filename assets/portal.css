@@ -811,3 +811,11 @@ tr.rw[data-c] td:first-child{box-shadow:inset 4px 0 0 var(--cc)}
   .gday{grid-template-columns:minmax(0,1fr)}.gdate{position:static;grid-auto-flow:column;justify-content:start;align-items:baseline;gap:8px}.gdate b{font-size:24px}}
 @media (max-width:480px){.gph .b{width:100%}.gpanel .gsteps li{padding-left:48px}}
 .gside .search{position:relative;display:block}.gside .search input{width:100%;box-sizing:border-box;padding:11px 14px 11px 40px;border-radius:999px;font-size:15px}.gside .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--soft)}
+/* account menu header: photo button keeps its own look */
+.accm .acch{gap:12px}
+.accm .acch .avbtn{display:block;width:auto;padding:0;border-radius:50%;flex:none}
+.accm .acch .avbtn:hover{background:none}
+.accm .acch .avbtn .av{width:46px;height:46px;font-size:18px;background:linear-gradient(135deg,#3d8bfd,#1f5fbf);color:#fff;text-align:initial}
+.accm .acch .avbtn i{width:22px;height:22px;right:-3px;bottom:-3px;font-size:11px}
+.accm .acch>div{flex:1;min-width:0}.accm .acch b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.accm .acch small{display:block;line-height:1.35}

@@ -263,27 +263,32 @@ case 'hold_release':
 case 'register':
     $m = need('agent', 'super', 'sales', 'president', 'vp', 'director');
     $aid = $m['role'] === 'agent' ? (int)$m['agency_id'] : int_('agency');
+    /* edit: a registration can be changed while it is still pending */
+    $eid = int_('edit'); $old = null;
+    if ($eid) { $old = student_row($eid, $m);
+        if ($old['status'] !== 'pending') fail('This registration was already decided by BECI, so it cannot be changed now.');
+        if ($m['role'] === 'agent' || !$aid) $aid = (int)$old['agency_id']; }
     if (!one("SELECT id FROM agencies WHERE id = ? AND status = 'approved'", [$aid])) fail('Choose the agency for this student.');
     $f = ['name' => mb_strtoupper(str('name', 160)), 'gender' => str('gender', 1), 'dob' => str('dob'), 'nat' => str('nationality', 60), 'pass' => strtoupper(str('passport', 40)),
           'campus' => str('campus'), 'course' => int_('course'), 'room' => int_('room'), 'meal' => str('meal', 40), 'start' => str('start'), 'weeks' => max(1, min(52, int_('weeks')))];
     if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
     if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
     if (my_campus($m) && $f['campus'] !== my_campus($m)) fail('You can register students for ' . my_campus($m) . ' Campus only.');
-    if ($f['start'] < today()) fail('The start date is in the past.');
+    if ($f['start'] < today() && !($old && $old['start_date'] === $f['start'])) fail('The start date is in the past.');
     /* registering from a hold: that hold's bed is used for this student */
     $hold = null;
-    if (($hid = int_('hold')) && in_array($m['role'], ['super', 'sales', 'president', 'vp', 'director'], true)) {
+    if (!$eid && ($hid = int_('hold')) && in_array($m['role'], ['super', 'sales', 'president', 'vp', 'director'], true)) {
         ensure_schema();
         $hold = one("SELECT * FROM holds WHERE id = ? AND status = 'active' AND expires_at > ? AND campus = ? AND room_type_id = ?", [$hid, now(), $f['campus'], $f['room']]);
     }
-    if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks'], 0, $hold ? (int)$hold['id'] : 0) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
+    if (free_beds($f['campus'], $f['room'], $f['start'], $f['weeks'], $eid, $hold ? (int)$hold['id'] : 0) < 1) fail('No beds left in this room type for these dates. Try another room or date.');
     // documents: passport copy and application form are required
     $kinds = ['passport' => 'Passport copy', 'application' => 'Application form', 'flight' => 'Flight itinerary', 'other' => 'Other'];
     $ok = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
     $files = [];
     foreach ($kinds as $k => $label) {
         $u = $_FILES["doc_$k"] ?? null;
-        if (!$u || $u['error'] === UPLOAD_ERR_NO_FILE) { if (in_array($k, ['passport', 'application'], true)) fail("Please attach the $label."); continue; }
+        if (!$u || $u['error'] === UPLOAD_ERR_NO_FILE) { if (!$eid && in_array($k, ['passport', 'application'], true)) fail("Please attach the $label."); continue; }
         if ($u['error'] !== UPLOAD_ERR_OK) fail("The $label did not upload. Please try again.");
         if ($u['size'] > 8 * 1024 * 1024) fail("The $label is bigger than 8 MB.");
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name']);
@@ -291,10 +296,16 @@ case 'register':
         $files[] = [$k, $label, $u, $mime, $ok[$mime]];
     }
     db()->beginTransaction();
-    $no = next_no('C');
-    q('INSERT INTO students (no, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [$no, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name'), str('emer_contact'), str('notes', 1000), 'pending', now()]);
+    if ($eid) {
+        $no = $old['no']; $sid = $eid;
+        q('UPDATE students SET agency_id = ?, name = ?, gender = ?, dob = ?, nationality = ?, passport = ?, campus = ?, course_id = ?, room_type_id = ?, meal = ?, start_date = ?, weeks = ?, end_date = ?, emer_name = ?, emer_contact = ?, notes = ? WHERE id = ? AND status = ?',
+            [$aid, $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), $eid, 'pending']);
+        foreach ($files as [$k, $label]) foreach (all('SELECT id, stored FROM documents WHERE student_id = ? AND kind = ?', [$eid, $label]) as $d) { @unlink(UPLOADS . '/' . basename($d['stored'])); q('DELETE FROM documents WHERE id = ?', [$d['id']]); }
+    } else {
+        q('INSERT INTO students (no, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$no, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name'), str('emer_contact'), str('notes', 1000), 'pending', now()]);
     $sid = (int)db()->lastInsertId();
+    }
     foreach ($files as [$k, $label, $u, $mime, $ext]) {
         $stored = bin2hex(random_bytes(16)) . '.' . $ext;
         if (!move_uploaded_file($u['tmp_name'], UPLOADS . '/' . $stored)) { db()->rollBack(); fail('Could not save the documents. Please try again.'); }
@@ -302,8 +313,8 @@ case 'register':
     }
     if ($hold) q("UPDATE holds SET status = CASE WHEN beds <= 1 THEN 'used' ELSE status END, beds = beds - 1 WHERE id = ?", [$hold['id']]);
     db()->commit();
-    logit('register', "$no {$f['name']}");
-    out(['id' => $sid, 'no' => $no]);
+    logit($eid ? 'register_edit' : 'register', "$no {$f['name']}");
+    out(['id' => $sid, 'no' => $no, 'edited' => (bool)$eid]);
 
 /* ---------------- students ---------------- */
 case 'students':
