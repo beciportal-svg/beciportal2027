@@ -7,7 +7,7 @@ define('APP', 'beciportal');
 define('ROOT', dirname(__DIR__));
 define('UPLOADS', ROOT . '/uploads');
 const CAMPUSES = ['EOP', 'City', 'Sparta'];
-const ROLES = ['super' => 'Super user', 'sales' => 'Sales manager', 'agent' => 'Agent', 'student' => 'Student'];
+const ROLES = ['super' => 'Super Admin', 'sales' => 'Sales manager', 'agent' => 'Agent', 'student' => 'Student'];
 
 /* ---------- settings (config.php is made once by install.php and is never put in GitHub) ---------- */
 function cfg(?string $k = null) {

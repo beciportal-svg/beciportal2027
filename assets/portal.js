@@ -1,6 +1,6 @@
 /* beciportal – the app. It asks api.php for data and draws each screen.
    Screens: Home · Quotation · Room availability · Register student · Students · Invoices
-            (staff) Approvals · Agencies · (Super user) Admin setup · Users & roles */
+            (staff) Approvals · Agencies · (Super Admin) Admin setup · Users & roles */
 (() => {
 'use strict';
 const CSRF = document.querySelector('meta[name=csrf]').content;
@@ -548,7 +548,7 @@ SCREENS.agencies = async () => {
 function agencySheet(a) {
   const el = sheet(a.id ? 'Edit agency' : 'Add agency', `<form id="agf" class="fg"><label class="f">Agency name<input type="text" name="name" required value="${esc(a.name || '')}"></label>
     <label class="f">Country<input type="text" name="country" value="${esc(a.country || '')}"></label><label class="f">Email<input type="email" name="email" value="${esc(a.email || '')}"></label><label class="f">Phone<input type="text" name="phone" value="${esc(a.phone || '')}"></label></form>
-    ${a.id ? '' : '<p class="note">The agency is approved right away. Then add its agents in Users &amp; roles (Super user).</p>'}`,
+    ${a.id ? '' : '<p class="note">The agency is approved right away. Then add its agents in Users &amp; roles (Super Admin).</p>'}`,
     '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="agSave">Save</button>');
   $('#agSave', el).addEventListener('click', async () => { const f = $('#agf', el); if (!f.name.value.trim()) return f.name.focus();
     try { await api('agency_save', { id: a.id || 0, ...Object.fromEntries(new FormData(f)) }); toast('Saved'); closeSheet(); AGS = null; SCREENS.agencies(); } catch (e) { toast(e.message); } });
@@ -568,7 +568,7 @@ function confirmSheet(title, text, yes = 'Yes, continue') {
     $('#cNo', el).onclick = () => { closeSheet(); res(false); }; $('#cYes', el).onclick = () => { closeSheet(); res(true); }; });
 }
 
-/* ---------- Admin setup (Super user) ---------- */
+/* ---------- Admin setup (Super Admin) ---------- */
 SCREENS.setup = async () => {
   const d = await api('setup');
   const crow = c => `<tr data-id="${c.id || ''}"><td><input type="text" data-k="name" value="${esc(c.name || '')}" placeholder="Course name"></td><td><input type="number" data-k="wk" min="0" step="1" value="${c.price_week ?? ''}"></td><td><input class="tg" type="checkbox" data-k="active" ${c.active != 0 ? 'checked' : ''} aria-label="On"></td></tr>`;
@@ -603,10 +603,10 @@ SCREENS.setup = async () => {
   };
 };
 
-/* ---------- Users & roles (Super user) ---------- */
+/* ---------- Users & roles (Super Admin) ---------- */
 SCREENS.users = async () => {
   const d = await api('users');
-  const role = r => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : 'pending'}">${esc({ super: 'Super user', sales: 'Sales manager', agent: 'Agent', student: 'Student' }[r])}</span>`;
+  const role = r => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : 'pending'}">${esc({ super: 'Super Admin', sales: 'Sales manager', agent: 'Agent', student: 'Student' }[r])}</span>`;
   paint(head('Users & Roles', 'Four kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
   <div class="g4" style="margin-bottom:18px">
     <div class="card"><h2>${role('super')}</h2><p class="note">Everything: admin setup (prices, rooms), users &amp; roles, approvals, all students and invoices.</p></div>
@@ -620,7 +620,7 @@ SCREENS.users = async () => {
   const tempSheet = (who, t) => sheet('Temporary password', `<p style="margin:0">Give this password to <b>${esc(who)}</b>. It is shown only once. They choose their own password when they sign in.</p><div class="tmp">${esc(t)}</div>`, '<button class="b p" type="button" data-close>Done</button>');
   $('#addU').onclick = () => {
     const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Email (sign-in)<input type="email" name="email" required></label>
-      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super user (BECI)'], ['student', 'Student']], 'agent')}</select></label>
+      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
       <label class="f" id="agW">Agency<select name="agency">${opts([['', 'Choose…'], ...d.agencies.map(a => [a.id, a.name])], '')}</select></label>
       <label class="f" id="eidW" hidden>EduCare student ID<input type="text" name="educare_id" placeholder="e.g. SB12-19166-26"></label></form>
       <p class="note">Students usually don't need this: once EduCare is linked they sign in with their EduCare account.</p><p class="note" id="ufm"></p>`,

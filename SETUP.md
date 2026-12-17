@@ -5,7 +5,7 @@ beciportal is BECI's portal for partner agencies (Phase 1). Plain PHP + MySQL, m
 ## Who can do what
 | Role | Can do |
 |---|---|
-| **Super user** (BECI) | Everything + **Admin setup** (course prices, room prices, rooms per campus, registration fee, bank details) + **Users & roles** |
+| **Super Admin** (BECI) | Everything + **Admin setup** (course prices, room prices, rooms per campus, registration fee, bank details) + **Users & roles** |
 | **Sales manager** (BECI) | Approve new agencies, approve or reject registrations (approving issues the invoice), all students, mark invoices paid, import from EduCare |
 | **Agent** (partner agency) | Quotation, room availability, register students with documents, see **only their own** students and invoices |
 | **Student** | Signs in with their **EduCare account**. Sees only their own schedule, attendance, level, reports, exams and certificates (live from EduCare) |
@@ -47,8 +47,8 @@ EduCare provides a small read-only API (4 routes). Then: **Admin Setup → EduCa
 - Uploads: PDF/JPG/PNG only (checked by content), max 8 MB, random file names.
 
 ## Forgot password
-- Agent / Sales manager: the Super user → Users & roles → **New password**.
-- Super user locked out: phpMyAdmin → `users` table is the only way; ask for help before changing it.
+- Agent / Sales manager: the Super Admin → Users & roles → **New password**.
+- Super Admin locked out: phpMyAdmin → `users` table is the only way; ask for help before changing it.
 
 ## Files
 | File | What it is |

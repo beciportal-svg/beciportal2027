@@ -1,6 +1,6 @@
 <?php
 /* beciportal – one-time setup. Open https://your-domain/install.php once, fill in the form, done.
-   It creates the database tables, the starting prices and rooms, the Super user, and config.php.
+   It creates the database tables, the starting prices and rooms, the Super Admin, and config.php.
    After that this page refuses to run again (delete config.php only if you really want to start over). */
 require __DIR__ . '/lib/boot.php';
 boot_web();
@@ -40,8 +40,8 @@ if (installed()) { $err = 'beciportal is already set up. To start over, delete c
 elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $f = fn($k) => trim((string)($_POST[$k] ?? ''));
     if (!hash_equals($_SESSION['csrf'], $f('csrf'))) $err = 'The page expired. Reload and try again.';
-    elseif (!filter_var($f('email'), FILTER_VALIDATE_EMAIL)) $err = 'Enter a valid email for the Super user.';
-    elseif (strlen($f('pass')) < 10) $err = 'The Super user password needs at least 10 characters.';
+    elseif (!filter_var($f('email'), FILTER_VALIDATE_EMAIL)) $err = 'Enter a valid email for the Super Admin.';
+    elseif (strlen($f('pass')) < 10) $err = 'The Super Admin password needs at least 10 characters.';
     elseif ($f('pass') !== $f('pass2')) $err = 'The two passwords are not the same.';
     else {
         $driver = $f('driver') === 'sqlite' ? 'sqlite' : 'mysql';
@@ -71,11 +71,11 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
                    ['Sparta', '', 'Quad Room', 4]];
             if (!$cnt('SELECT COUNT(*) FROM room_types')) foreach ($rt as $i => $r) $ins('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, sort) VALUES (?, ?, ?, ?, 0, 0, ?)', [$r[0], $r[1], $r[2], $r[3], $i]);
             $q = $pdo->prepare('SELECT id FROM users WHERE email = ?'); $q->execute([strtolower($f('email'))]);
-            if ($uid = $q->fetchColumn())   // same email as an earlier try: make it the Super user with this password
-                $ins('UPDATE users SET name = ?, role = ?, agency_id = NULL, hash = ?, must_change = 0, active = 1, v = v + 1 WHERE id = ?', [$f('name') ?: 'Super user', 'super', password_hash($f('pass'), PASSWORD_DEFAULT), $uid]);
+            if ($uid = $q->fetchColumn())   // same email as an earlier try: make it the Super Admin with this password
+                $ins('UPDATE users SET name = ?, role = ?, agency_id = NULL, hash = ?, must_change = 0, active = 1, v = v + 1 WHERE id = ?', [$f('name') ?: 'Super Admin', 'super', password_hash($f('pass'), PASSWORD_DEFAULT), $uid]);
             else
                 $ins('INSERT INTO users (name, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, 0, ?)',
-                    [$f('name') ?: 'Super user', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+                    [$f('name') ?: 'Super Admin', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
             if ($pdo->inTransaction()) $pdo->commit();
             $php = "<?php\n/* beciportal settings – made by install.php. Keep this file private: never put it in GitHub. */\nreturn " . var_export($c, true) . ";\n";
             if (file_put_contents(ROOT . '/config.php', $php) === false) throw new RuntimeException('Could not write config.php – check folder permissions.');
@@ -98,7 +98,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="ax-mabi" aria-hidden="true"><?= @file_get_contents(__DIR__ . '/lib/mabi.html') ?></div>
   <h1><?= $done ? 'beciportal is ready' : 'Set up beciportal' ?></h1>
   <?php if ($done): ?>
-    <p class="ax-sub">The database, starting prices and your Super user account are ready.</p>
+    <p class="ax-sub">The database, starting prices and your Super Admin account are ready.</p>
     <a class="b p big" href="./">Go to sign in</a>
     <p class="ax-help">Next: sign in → Admin setup → set your real prices and the number of rooms per campus.</p>
   <?php elseif (installed()): ?>

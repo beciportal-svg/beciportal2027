@@ -170,7 +170,7 @@ case 'rooms':
         $grid[$r['campus']][$r['id']] = ['free' => free_beds($r['campus'], (int)$r['id'], $start, $weeks), 'held' => held_beds($r['campus'], (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms'], 'beds' => (int)$r['rooms'] * (int)$r['cap']];
     out(['grid' => $grid, 'end' => end_date($start, $weeks)]);
 
-/* ---------------- room holds (Sales manager, Super user) ---------------- */
+/* ---------------- room holds (Sales manager, Super Admin) ---------------- */
 case 'holds':
     $m = need('super', 'sales');
     ensure_schema();
@@ -406,7 +406,7 @@ case 'educare_test':
     if (!$r || empty($r['ok'])) fail($st === 401 || $st === 403 ? 'EduCare said the key is wrong.' : 'EduCare did not answer (code ' . $st . '). Check the link.');
     out(['msg' => 'Connected to EduCare ✓' . (!empty($r['name']) ? ' (' . $r['name'] . ')' : '')]);
 
-/* ---------------- admin setup (Super user) ---------------- */
+/* ---------------- admin setup (Super Admin) ---------------- */
 case 'setup':
     need('super');
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
@@ -434,7 +434,7 @@ case 'setup_save':
     logit('setup', 'prices / rooms saved');
     out(['msg' => 'Saved. Quotes, room availability and new invoices use these now.']);
 
-/* ---------------- users & roles (Super user) ---------------- */
+/* ---------------- users & roles (Super Admin) ---------------- */
 case 'users':
     need('super');
     out(['list' => all('SELECT u.id, u.name, u.email, u.role, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'sales\' THEN 1 WHEN \'agent\' THEN 2 ELSE 3 END, a.name, u.name'),
@@ -466,7 +466,7 @@ case 'user_toggle':
     $m = need('super');
     $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
     if ((int)$u['id'] === (int)$m['id']) fail('You cannot turn off your own account.');
-    if ($u['role'] === 'super' && (int)$u['active'] && (int)val("SELECT COUNT(*) FROM users WHERE role = 'super' AND active = 1") < 2) fail('At least one Super user must stay on.');
+    if ($u['role'] === 'super' && (int)$u['active'] && (int)val("SELECT COUNT(*) FROM users WHERE role = 'super' AND active = 1") < 2) fail('At least one Super Admin must stay on.');
     q('UPDATE users SET active = ?, v = v + 1 WHERE id = ?', [(int)$u['active'] ? 0 : 1, $u['id']]);
     logit('user_toggle', $u['email']);
     out(['msg' => $u['name'] . ((int)$u['active'] ? ' turned off' : ' turned on')]);
