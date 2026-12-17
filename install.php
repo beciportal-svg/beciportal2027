@@ -5,26 +5,33 @@
 require __DIR__ . '/lib/boot.php';
 boot_web();
 
+/* indexes: MySQL has no CREATE INDEX IF NOT EXISTS, so they are added only when missing */
+function add_indexes(PDO $pdo, string $driver): void {
+    $want = [['students', 'st_agency', 'agency_id'], ['students', 'st_rooms', 'campus, room_type_id, status'], ['invoices', 'inv_agency', 'agency_id'], ['holds', 'hd_rooms', 'campus, room_type_id, status']];
+    foreach ($want as [$t, $name, $cols]) {
+        if ($driver === 'sqlite') { $pdo->exec("CREATE INDEX IF NOT EXISTS $name ON $t ($cols)"); continue; }
+        $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?');
+        $has->execute([$t, $name]);
+        if (!(int)$has->fetchColumn()) $pdo->exec("CREATE INDEX $name ON $t ($cols)");
+    }
+}
 function schema(string $driver): array {
     $id = $driver === 'sqlite' ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY';
     $ref = $driver === 'sqlite' ? 'INTEGER' : 'INT UNSIGNED';
     $t = $driver === 'sqlite' ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     return [
-        "CREATE TABLE settings (k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT)$t",
-        "CREATE TABLE agencies (id $id, educare_id VARCHAR(60) NULL, name VARCHAR(160) NOT NULL, country VARCHAR(80) NOT NULL DEFAULT '', email VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(60) NOT NULL DEFAULT '', status VARCHAR(16) NOT NULL DEFAULT 'pending', source VARCHAR(16) NOT NULL DEFAULT 'portal', created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE users (id $id, name VARCHAR(120) NOT NULL, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE courses (id $id, name VARCHAR(120) NOT NULL, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
-        "CREATE TABLE room_types (id $id, campus VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, building VARCHAR(80) NOT NULL DEFAULT '', cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, rooms INT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
-        "CREATE TABLE quotes (id $id, no VARCHAR(20) NOT NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), user_id $ref NULL, campus VARCHAR(16) NOT NULL, course_id $ref NOT NULL, room_type_id $ref NOT NULL, start_date DATE NOT NULL, weeks INT NOT NULL, students INT NOT NULL DEFAULT 1, total DECIMAL(10,2) NOT NULL, created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE students (id $id, no VARCHAR(20) NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), source VARCHAR(16) NOT NULL DEFAULT 'portal', educare_id VARCHAR(60) NULL, created_by $ref NULL, name VARCHAR(160) NOT NULL, gender VARCHAR(1) NOT NULL DEFAULT '', dob DATE NULL, nationality VARCHAR(60) NOT NULL DEFAULT '', passport VARCHAR(40) NOT NULL DEFAULT '', campus VARCHAR(16) NOT NULL DEFAULT '', course_id $ref NULL, room_type_id $ref NULL, meal VARCHAR(40) NOT NULL DEFAULT '', start_date DATE NULL, weeks INT NOT NULL DEFAULT 0, end_date DATE NULL, emer_name VARCHAR(160) NOT NULL DEFAULT '', emer_contact VARCHAR(160) NOT NULL DEFAULT '', notes TEXT, status VARCHAR(16) NOT NULL DEFAULT 'pending', reason VARCHAR(500) NOT NULL DEFAULT '', decided_by $ref NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE documents (id $id, student_id $ref NOT NULL REFERENCES students(id), kind VARCHAR(40) NOT NULL, orig_name VARCHAR(200) NOT NULL, stored VARCHAR(80) NOT NULL, size INT NOT NULL, mime VARCHAR(60) NOT NULL, uploaded_by $ref NULL, created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE invoices (id $id, no VARCHAR(20) NOT NULL UNIQUE, student_id $ref NOT NULL REFERENCES students(id), agency_id $ref NOT NULL REFERENCES agencies(id), issue_date DATE NOT NULL, due_date DATE NOT NULL, total DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'unpaid', paid_at DATETIME NULL, lines_json TEXT NOT NULL, created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL REFERENCES room_types(id), beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t",
-        "CREATE TABLE activity (id $id, user_id $ref NULL, what VARCHAR(60) NOT NULL, detail VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$t",
-        "CREATE TABLE attempts (ip VARCHAR(64) NOT NULL PRIMARY KEY, n INT NOT NULL DEFAULT 0, until DATETIME NULL)$t",
-        "CREATE INDEX st_agency ON students (agency_id)",
-        "CREATE INDEX st_rooms ON students (campus, room_type_id, status)",
-        "CREATE INDEX inv_agency ON invoices (agency_id)",
+        "CREATE TABLE IF NOT EXISTS settings (k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT)$t",
+        "CREATE TABLE IF NOT EXISTS agencies (id $id, educare_id VARCHAR(60) NULL, name VARCHAR(160) NOT NULL, country VARCHAR(80) NOT NULL DEFAULT '', email VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(60) NOT NULL DEFAULT '', status VARCHAR(16) NOT NULL DEFAULT 'pending', source VARCHAR(16) NOT NULL DEFAULT 'portal', created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS users (id $id, name VARCHAR(120) NOT NULL, email VARCHAR(160) NOT NULL UNIQUE, role VARCHAR(16) NOT NULL, agency_id $ref NULL REFERENCES agencies(id), educare_id VARCHAR(60) NULL, hash VARCHAR(255) NOT NULL, must_change SMALLINT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, v INT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS courses (id $id, name VARCHAR(120) NOT NULL, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
+        "CREATE TABLE IF NOT EXISTS room_types (id $id, campus VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, building VARCHAR(80) NOT NULL DEFAULT '', cap INT NOT NULL DEFAULT 1, price_week DECIMAL(10,2) NOT NULL DEFAULT 0, rooms INT NOT NULL DEFAULT 0, active SMALLINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0)$t",
+        "CREATE TABLE IF NOT EXISTS quotes (id $id, no VARCHAR(20) NOT NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), user_id $ref NULL, campus VARCHAR(16) NOT NULL, course_id $ref NOT NULL, room_type_id $ref NOT NULL, start_date DATE NOT NULL, weeks INT NOT NULL, students INT NOT NULL DEFAULT 1, total DECIMAL(10,2) NOT NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS students (id $id, no VARCHAR(20) NULL UNIQUE, agency_id $ref NOT NULL REFERENCES agencies(id), source VARCHAR(16) NOT NULL DEFAULT 'portal', educare_id VARCHAR(60) NULL, created_by $ref NULL, name VARCHAR(160) NOT NULL, gender VARCHAR(1) NOT NULL DEFAULT '', dob DATE NULL, nationality VARCHAR(60) NOT NULL DEFAULT '', passport VARCHAR(40) NOT NULL DEFAULT '', campus VARCHAR(16) NOT NULL DEFAULT '', course_id $ref NULL, room_type_id $ref NULL, meal VARCHAR(40) NOT NULL DEFAULT '', start_date DATE NULL, weeks INT NOT NULL DEFAULT 0, end_date DATE NULL, emer_name VARCHAR(160) NOT NULL DEFAULT '', emer_contact VARCHAR(160) NOT NULL DEFAULT '', notes TEXT, status VARCHAR(16) NOT NULL DEFAULT 'pending', reason VARCHAR(500) NOT NULL DEFAULT '', decided_by $ref NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS documents (id $id, student_id $ref NOT NULL REFERENCES students(id), kind VARCHAR(40) NOT NULL, orig_name VARCHAR(200) NOT NULL, stored VARCHAR(80) NOT NULL, size INT NOT NULL, mime VARCHAR(60) NOT NULL, uploaded_by $ref NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS invoices (id $id, no VARCHAR(20) NOT NULL UNIQUE, student_id $ref NOT NULL REFERENCES students(id), agency_id $ref NOT NULL REFERENCES agencies(id), issue_date DATE NOT NULL, due_date DATE NOT NULL, total DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'unpaid', paid_at DATETIME NULL, lines_json TEXT NOT NULL, created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS holds (id $id, campus VARCHAR(16) NOT NULL, room_type_id $ref NOT NULL REFERENCES room_types(id), beds INT NOT NULL DEFAULT 1, start_date DATE NOT NULL, weeks INT NOT NULL, end_date DATE NOT NULL, agency_id $ref NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_by $ref NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'active')$t",
+        "CREATE TABLE IF NOT EXISTS activity (id $id, user_id $ref NULL, what VARCHAR(60) NOT NULL, detail VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$t",
+        "CREATE TABLE IF NOT EXISTS attempts (ip VARCHAR(64) NOT NULL PRIMARY KEY, n INT NOT NULL DEFAULT 0, until DATETIME NULL)$t",
     ];
 }
 
@@ -43,13 +50,18 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo = $driver === 'sqlite' ? new PDO('sqlite:' . $c['sqlite']) : new PDO("mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4", $c['db_user'], $c['db_pass']);
             $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-            $pdo->beginTransaction();
+            /* 1. tables (safe to run again: only missing tables are made) */
             foreach (schema($driver) as $sql) $pdo->exec($sql);
+            add_indexes($pdo, $driver);
+            /* 2. starting data – only what is not there yet, so a second try after an error works */
+            $pdo->beginTransaction();
             $ins = fn($sql, $p) => $pdo->prepare($sql)->execute($p);
-            $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['reg_fee', '100']);
-            $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['schema', '2']);
-            $ins('INSERT INTO settings (k, v) VALUES (?, ?)', ['bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)"]);
-            foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
+            $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
+            $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
+            $set('reg_fee', '100');
+            $set('schema', '2');
+            $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
+            if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);
             /* room types as on beciedu.com – prices and number of rooms are set in Admin setup */
             $rt = [['EOP', 'EOP Dormitories', 'Regular Single', 1], ['EOP', 'EOP Dormitories', 'Twin', 2], ['EOP', 'EOP Dormitories', 'Triple', 3], ['EOP', 'EOP Dormitories', 'Quad', 4],
@@ -57,10 +69,14 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
                    ['City', 'Studio rooms', 'Studio Single', 1], ['City', 'Studio rooms', 'Studio Twin', 2], ['City', 'Studio rooms', 'Studio Quad', 4],
                    ['City', 'Semi rooms', 'Semi Single', 1], ['City', 'Semi rooms', 'Semi-Master Single', 1],
                    ['Sparta', '', 'Quad Room', 4]];
-            foreach ($rt as $i => $r) $ins('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, sort) VALUES (?, ?, ?, ?, 0, 0, ?)', [$r[0], $r[1], $r[2], $r[3], $i]);
-            $ins('INSERT INTO users (name, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, 0, ?)',
-                [$f('name') ?: 'Super user', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
-            $pdo->commit();
+            if (!$cnt('SELECT COUNT(*) FROM room_types')) foreach ($rt as $i => $r) $ins('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, sort) VALUES (?, ?, ?, ?, 0, 0, ?)', [$r[0], $r[1], $r[2], $r[3], $i]);
+            $q = $pdo->prepare('SELECT id FROM users WHERE email = ?'); $q->execute([strtolower($f('email'))]);
+            if ($uid = $q->fetchColumn())   // same email as an earlier try: make it the Super user with this password
+                $ins('UPDATE users SET name = ?, role = ?, agency_id = NULL, hash = ?, must_change = 0, active = 1, v = v + 1 WHERE id = ?', [$f('name') ?: 'Super user', 'super', password_hash($f('pass'), PASSWORD_DEFAULT), $uid]);
+            else
+                $ins('INSERT INTO users (name, email, role, hash, must_change, created_at) VALUES (?, ?, ?, ?, 0, ?)',
+                    [$f('name') ?: 'Super user', strtolower($f('email')), 'super', password_hash($f('pass'), PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+            if ($pdo->inTransaction()) $pdo->commit();
             $php = "<?php\n/* beciportal settings – made by install.php. Keep this file private: never put it in GitHub. */\nreturn " . var_export($c, true) . ";\n";
             if (file_put_contents(ROOT . '/config.php', $php) === false) throw new RuntimeException('Could not write config.php – check folder permissions.');
             @chmod(ROOT . '/config.php', 0600);
