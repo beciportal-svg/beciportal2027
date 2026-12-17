@@ -628,10 +628,10 @@ a.note-pop:hover{border-color:var(--nc)}
 /* ===== Click animations ===== */
 .rip{position:absolute;border-radius:50%;pointer-events:none;transform:scale(0);opacity:.35;background:currentColor;animation:rip .6s ease-out forwards;z-index:0}
 @keyframes rip{to{transform:scale(1);opacity:0}}
-.b,.seg button,.snav a,.tabbar button,.chipb,.cpy,.qa,.ib,.accb{position:relative;overflow:hidden}
+.b,.seg button,.snav a,.tabbar button,.chipb,.cpy,.qa a,.ib,.accb{position:relative;overflow:hidden}
 .b:active,.chipb:active,.cpy:active,.ib:active{transform:scale(.95)}
-.qa,.card a.qa,.rk,.csum{transition:transform .25s var(--spring),box-shadow .25s}
-.qa:hover,.rk:hover{transform:translateY(-3px)}.qa:active,.rk:active,.csum:active{transform:scale(.98)}
+.qa a,.rk,.csum{transition:transform .25s var(--spring),box-shadow .25s,border-color .25s}
+.qa a:active,.rk:active,.csum:active{transform:scale(.985)}
 .snav a:active{transform:scale(.97)}
 .vin{animation:none!important}.vin>*{animation:vin .5s var(--spring) both}
 .vin>*:nth-child(2){animation-delay:.05s}.vin>*:nth-child(3){animation-delay:.1s}.vin>*:nth-child(4){animation-delay:.15s}.vin>*:nth-child(5){animation-delay:.2s}.vin>*:nth-child(n+6){animation-delay:.24s}
@@ -751,3 +751,63 @@ tr.rw[data-c] td:first-child{box-shadow:inset 4px 0 0 var(--cc)}
 .rtc{grid-template-columns:minmax(0,1fr)}.rth .rtn{width:0}
 .tbtns{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
 #gout details.gt{scroll-margin-top:80px}
+
+/* hover never moves a box (moving boxes flicker when the mouse is at their edge):
+   cards show a shadow and a coloured border, and only the icon inside moves */
+.qa a:hover,.csum:hover,.rk:hover,.kpi:hover,.stat:hover,.gpi:hover,.b.p:hover{transform:none}
+.snav a:hover{transform:none}
+.qa a:hover{box-shadow:var(--shadow2);border-color:var(--c,var(--g))}
+.qa a svg,.qa a small span,.rk .rkh b,.csum .big,.gpi svg,.snav a .ni{transition:transform .3s var(--spring)}
+.qa a:hover svg{transform:translateY(-3px) scale(1.08)}.qa a:hover small span{transform:translateX(3px)}
+.csum:hover .big{transform:scale(1.04)}.gpi:hover svg{transform:scale(1.15)}
+.snav a:hover .ni{transform:translateX(2px) scale(1.06)}
+.rk:hover{box-shadow:var(--shadow2);border-color:color-mix(in srgb,var(--cc,var(--g)) 45%,var(--line))}
+.kpi:hover,.stat:hover{box-shadow:var(--shadow2)}
+.st.exec{background:#fff3d6;color:#8a5a00}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .st.exec{background:#3a2e12;color:#ffcf70}}:root[data-theme=dark] .st.exec{background:#3a2e12;color:#ffcf70}
+/* ===== Guide v2 ===== */
+.gwrap{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:18px;align-items:start}
+.gside{position:sticky;top:84px;display:grid;gap:12px}
+.gside .search{width:100%}
+.glist{display:grid;gap:8px}
+.gitem{display:flex;align-items:center;gap:12px;width:100%;text-align:start;border:1.5px solid var(--line);background:var(--card);border-radius:16px;padding:11px 12px;font:inherit;color:var(--ink);cursor:pointer;transition:border-color .25s,box-shadow .25s,background .25s;animation:up .45s var(--ease) both}
+.gitem>span:nth-child(2){flex:1;min-width:0}.gitem b{display:block;font-size:14.5px;line-height:1.3}.gitem small{display:block;color:var(--soft);font-size:12.5px;margin-top:2px}
+.gitem i{font-style:normal;color:var(--soft);font-size:20px;transition:transform .3s var(--spring)}
+.gitem:hover{border-color:color-mix(in srgb,var(--g) 45%,var(--line));box-shadow:var(--shadow)}
+.gitem:hover i{transform:translateX(3px)}
+.gitem[aria-pressed=true]{border-color:var(--g);background:var(--tint);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 14%,transparent)}
+.gitem[aria-pressed=true] i{color:var(--g)}
+.gti{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--tint);color:var(--g);flex:none}.gti svg{width:21px;height:21px}
+.gti.big{width:56px;height:56px;border-radius:16px}.gti.big svg{width:28px;height:28px}
+.gitem[aria-pressed=true] .gti{background:var(--g);color:#fff}
+.gpanel{padding:22px 24px}
+.gpanel.swap{animation:vin .45s var(--spring) both}
+.gph{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.gph>div{flex:1;min-width:200px}.gph h2{margin:0;font-size:22px;letter-spacing:-.02em}.gph .note{margin:3px 0 0}
+.gpanel .gsteps{padding:8px 0 0;gap:0}
+.gpanel .gsteps li{border:0;padding:12px 0 16px 54px;animation:up .4s var(--ease) both}
+.gpanel .gsteps li::before{left:0;top:10px;width:36px;height:36px;font-size:15px;box-shadow:0 0 0 5px var(--card),0 0 0 6px color-mix(in srgb,var(--g) 25%,transparent)}
+.gpanel .gsteps li::after{content:"";position:absolute;left:17px;top:50px;bottom:-8px;width:2px;background:linear-gradient(var(--g),color-mix(in srgb,var(--g) 15%,transparent))}
+.gpanel .gsteps li:last-child::after{display:none}
+.gpanel .gsteps li b{font-size:16px}.gpanel .gsteps li p{font-size:15px}
+.gnext{display:flex;flex-direction:column;align-items:flex-end;gap:2px;width:100%;margin-top:10px;border:1.5px dashed var(--line);background:none;border-radius:14px;padding:12px 16px;font:inherit;color:var(--ink);cursor:pointer;transition:border-color .25s}
+.gnext:hover{border-color:var(--g)}.gnext small{color:var(--soft);font-size:12px}.gnext b{color:var(--g)}
+/* what's new */
+.gtime{display:grid;gap:18px}
+.gday{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px}
+.gdate{display:grid;justify-items:center;align-content:start;gap:4px;padding-top:8px;position:sticky;top:84px}
+.gdate b{font-size:34px;line-height:1;letter-spacing:-.04em}.gdate small{color:var(--soft);font-weight:700;font-size:12.5px}
+.gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.gn.card{display:flex;gap:12px;padding:16px;border-top:0;animation:up .45s var(--ease) both}
+.gn .gnd{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--tint);color:var(--g);flex:none;font-size:15px}
+/* my access */
+.gme{padding:18px 20px}.gmeh{display:flex;align-items:center;gap:16px}.gmeh small{color:var(--soft);font-weight:600}.gmeh h2{margin:2px 0 6px;font-size:22px}
+.gav{width:64px!important;height:64px!important;font-size:24px!important;background:linear-gradient(135deg,#3d8bfd,#1f5fbf);color:#fff}
+.gpg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.gpc{display:grid;gap:6px;padding:14px;text-decoration:none;color:var(--ink);transition:box-shadow .25s,border-color .25s;animation:up .45s var(--ease) both;border:1.5px solid transparent}
+.gpc:hover{box-shadow:var(--shadow2);border-color:color-mix(in srgb,var(--g) 40%,transparent)}.gpc b{font-size:15px}.gpc small{color:var(--soft);font-size:13px}
+.gpc .gti{transition:transform .3s var(--spring)}.gpc:hover .gti{transform:scale(1.08)}
+.gcan{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:18px}.gcan h3{margin:0 0 6px;font-size:16px}
+@media (max-width:900px){.gwrap{grid-template-columns:minmax(0,1fr)}.gside{position:static}.gpanel{scroll-margin-top:76px;padding:18px}
+  .gday{grid-template-columns:minmax(0,1fr)}.gdate{position:static;grid-auto-flow:column;justify-content:start;align-items:baseline;gap:8px}.gdate b{font-size:24px}}
+@media (max-width:480px){.gph .b{width:100%}.gpanel .gsteps li{padding-left:48px}}
+.gside .search{position:relative;display:block}.gside .search input{width:100%;box-sizing:border-box;padding:11px 14px 11px 40px;border-radius:999px;font-size:15px}.gside .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--soft)}

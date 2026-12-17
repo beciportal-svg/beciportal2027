@@ -89,15 +89,18 @@ const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eo
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
 const inMyC = c => MYC().some(x => x.toLowerCase() === String(c || '').toLowerCase());
-const ACTS = () => ['super', 'sales', 'director'].includes(ROLE);
+const EXEC = () => ROLE === 'president' || ROLE === 'vp';
+const ACTS = () => ['super', 'sales', 'director'].includes(ROLE) || EXEC();
 const MENU = {
   agent: ['home', 'quote', 'rooms', 'register', 'students', 'invoices'],
   sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
+  president: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
+  vp: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
   director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
   marketing: ['home', 'approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
   super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
-const TABS = { student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
+const TABS = { president: ['home', 'approvals', 'students', 'invoices', 'rooms'], vp: ['home', 'approvals', 'students', 'invoices', 'rooms'], student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
 /* the address bar always shows just beciportal.com – the open page lives in history state (back/forward work) and survives a reload */
 let NAVV = (() => { const h = location.hash.slice(1); if (h) return h; try { return sessionStorage.getItem('bp_view') || 'home'; } catch (e) { return 'home'; } })();
@@ -159,7 +162,7 @@ async function refreshCounts() {
 }
 function route() {
   let k = NAVV.split('?')[0];
-  if (!MENU[ROLE].includes(k) && !(k === 'register' && ['super', 'sales', 'director'].includes(ROLE) && (ME.pages || []).includes('register'))) k = 'home';
+  if (!MENU[ROLE].includes(k) && !(k === 'register' && (['super', 'sales', 'director'].includes(ROLE) || EXEC()) && (ME.pages || []).includes('register'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -782,10 +785,11 @@ SCREENS.setup = async () => {
 /* ---------- Users & roles (Super Admin) ---------- */
 SCREENS.users = async () => {
   const d = await api('users');
-  const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : 'pending'}">${esc({ super: 'Super Admin', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
-  paint(head('Users & Roles', 'Six kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
+  const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : r === 'president' || r === 'vp' ? 'exec' : 'pending'}">${esc({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
+  paint(head('Users & Roles', 'Eight kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
   <div class="g4" style="margin-bottom:18px">
     <div class="card"><h2>${role('super')}</h2><p class="note">Everything: admin setup (prices, rooms), users &amp; roles, approvals, all students and invoices.</p></div>
+    <div class="card"><h2>${role('president')} ${role('vp')}</h2><p class="note">BECI leaders. See every campus, student, agency, invoice and quotation. Approve registrations and agencies, hold rooms, mark invoices paid and set prices.</p></div>
     <div class="card"><h2>${role('sales')}</h2><p class="note">Approves agencies and registrations, follows invoices and payments, imports from EduCare. Can look after certain countries (e.g. Korea, Japan): their lists open with those countries first.</p></div>
     <div class="card"><h2>${role('marketing')}</h2><p class="note">Sees every campus: students, agencies, open rooms, quotations and invoices. Approves registrations and new agencies, and sets prices.</p></div>
     <div class="card"><h2>${role('director')}</h2><p class="note">Sees every campus. Approves and registers students, holds rooms, marks invoices paid and sets room prices for their own campus (EOP, Sparta or City).</p></div>
@@ -811,7 +815,7 @@ SCREENS.users = async () => {
   $('#addU').onclick = () => {
     const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Username (sign-in)<input type="text" name="username" required maxlength="40" autocapitalize="none" spellcheck="false" placeholder="e.g. mina.sales"></label>
       <label class="f"><span>Email <small>(optional)</small></span><input type="email" name="email"></label>
-      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['director', 'Campus Director (BECI)'], ['marketing', 'Marketing Manager (BECI)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
+      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['president', 'President (BECI)'], ['vp', 'Vice President (BECI)'], ['director', 'Campus Director (BECI)'], ['marketing', 'Marketing Manager (BECI)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
       <label class="f" id="ctW" hidden><span>Countries <small>(optional, e.g. Korea, Japan)</small></span><input type="text" name="country" list="ctryL" placeholder="All countries" autocomplete="off"></label>
       <datalist id="ctryL">${(d.countries || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <label class="f" id="caW" hidden>Campus<select name="campus">${opts([['', 'Choose the campus…'], ...B.campuses.map(c => [c, c + ' Campus'])], '')}</select></label>
@@ -830,7 +834,7 @@ SCREENS.users = async () => {
       const el = sheet('What ' + u.name + ' can see', `<p style="margin:0">Switch pages on or off for this account. The Dashboard is always on. They see the change the next time they open the system.</p>
         <div class="pglist"><label class="pgi lock"><span>${ic('home', '')}Dashboard</span><span class="note">Always on</span></label>
         ${all.map(k => `<label class="pgi"><span>${ic(k === 'register' ? 'plus' : k, '')}${esc(d.pageNames[k] || k)}</span><span class="sw"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}><i></i></span></label>`).join('')}</div>
-        <p class="note" style="margin-top:10px">Pages a ${esc(({ sales: 'Sales manager', director: 'Campus Director', marketing: 'Marketing Manager', agent: 'Agent' })[u.role] || '')} cannot have are not listed.</p>`,
+        <p class="note" style="margin-top:10px">Pages a ${esc(({ president: 'President', vp: 'Vice President', sales: 'Sales manager', director: 'Campus Director', marketing: 'Marketing Manager', agent: 'Agent' })[u.role] || '')} cannot have are not listed.</p>`,
         '<button class="b" type="button" id="pgReset">Reset to role default</button><button class="b p" type="button" id="pgGo">Save</button>');
       const send = async reset => { try { const x = await api('user_pages', { id: u.id, reset: reset ? 1 : 0, pages: $$('.pgi input:checked', el).map(i => i.value) }); closeSheet(); toast(x.msg); SCREENS.users(); } catch (er) { toast(er.message, 'err'); } };
       $('#pgGo', el).onclick = () => send(false); $('#pgReset', el).onclick = () => send(true);
@@ -936,12 +940,14 @@ function pwSheet(forced) {
 function canList() {
   const can = {
     agent: ['Get a quotation with the price worked out for you', 'Check open beds at EOP, City and Sparta', 'Register students and upload their passport and forms', 'See only your own agency\'s students (including EduCare ones)', 'Open and print invoices once BECI approves'],
+    president: ['See every campus: students, agencies, rooms, quotations and invoices', 'Approve or reject registrations and new agencies', 'Hold rooms for 24 hours', 'Mark invoices paid', 'Set course and room prices and the registration fee'],
+    vp: ['See every campus: students, agencies, rooms, quotations and invoices', 'Approve or reject registrations and new agencies', 'Hold rooms for 24 hours', 'Mark invoices paid', 'Set course and room prices and the registration fee'],
     sales: ['Set course and room prices and the registration fee', 'Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
     student: ['See your class schedule, teachers, rooms and books', 'See your attendance this week and since you started', 'See your English level', 'Open your reports, exams and certificates'],
     marketing: ['Approve or reject registrations and new agencies', 'See every campus\'s students and agencies', 'Set prices in Admin Setup', 'Check open rooms at EOP, City and Sparta', 'Make quotations (PDF or email)', 'Follow invoices'],
     director: ['See every campus: students, agencies, rooms and invoices', 'Set course prices and your campus\'s room prices', 'Approve registrations for ' + (ME.campus || 'your') + ' Campus', 'Register students for your campus', 'Hold rooms for 24 hours at your campus', 'Follow and mark invoices paid for your campus', 'Make quotations (PDF or email)'],
     super: ['Everything a Sales manager can do', 'Set course prices, room prices, registration fee and bank details', 'Set how many rooms each campus has', 'Add accounts, give new passwords, turn accounts off'] }[ROLE];
-  const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
+  const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], president: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], vp: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
   return { can, cant };
 }
 function helpSheet() {
@@ -955,7 +961,7 @@ function helpSheet() {
 
 /* =================== DEMO DATA (testing) =================== */
 function demoSheet(on) {
-  const acc = [['demo.sales', 'Sales manager · Korea, Japan'], ['demo.marketing', 'Marketing Manager'], ['demo.eop', 'Campus Director · EOP'], ['demo.city', 'Campus Director · City'], ['demo.sparta', 'Campus Director · Sparta'],
+  const acc = [['demo.president', 'President'], ['demo.vp', 'Vice President'], ['demo.sales', 'Sales manager · Korea, Japan'], ['demo.marketing', 'Marketing Manager'], ['demo.eop', 'Campus Director · EOP'], ['demo.city', 'Campus Director · City'], ['demo.sparta', 'Campus Director · Sparta'],
     ['demo.agent', 'Agent · Seoul Study Center (Korea)'], ['demo.agent2', 'Agent · Tokyo Bridge Abroad (Japan)'], ['demo.agent3', 'Agent · Saigon English Link (Vietnam)']];
   const el = sheet('🧪 Demo data for testing', `<p style="margin:0">${on ? 'Demo data is in the system now.' : 'Fill the system with sample data so you can try every page.'} Real data is never touched.</p>
     <ul class="can" style="margin-top:10px"><li>Prices for every course and room, and 10 rooms per room type (only where they are still 0)</li><li>10 agencies in 8 countries (2 waiting for approval)</li><li>32 students at EOP, City and Sparta: pending, confirmed, rejected, EduCare active and finished</li><li>Invoices: unpaid, paid and past due</li><li>9 saved quotations and 3 room holds</li></ul>
@@ -1062,41 +1068,57 @@ const NEWS = () => [
   { d: '2026-12-17', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
   { d: '2026-12-17', t: 'Cleaner pages', p: 'Simple page titles, smoother tabs and small animations when you tap.', ok: true },
   { d: '2026-12-17', t: 'Quotation as PDF or email', p: 'Save a quotation as PDF or send it by email with one tap.', ok: has('quote') },
-  { d: '2026-12-17', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'You can change course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'You can change room and course prices and the registration fee.', ok: ['sales', 'director', 'marketing'].includes(ROLE) && has('setup') },
+  { d: '2026-12-17', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'You can change course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'You can change room and course prices and the registration fee.', ok: (['sales', 'director', 'marketing'].includes(ROLE) || EXEC()) && has('setup') },
   { d: '2026-12-17', t: 'Your countries', p: 'Student List, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
   { d: '2026-12-17', t: 'Approvals for Marketing', p: 'You can approve or reject registrations and new agencies.', ok: ROLE === 'marketing' && has('approvals') },
   { d: '2026-12-17', t: 'You see every campus', p: 'Students, agencies, rooms and invoices of all campuses. You act for ' + (ME.campus || 'your') + ' Campus.', ok: ROLE === 'director' },
+  { d: '2026-12-17', t: 'President and Vice President accounts', p: 'Add them in Users & Roles. They see every campus and can approve, hold rooms, mark invoices paid and set prices.', ok: ROLE === 'super' },
+  { d: '2026-12-17', t: 'Your leader account', p: 'You see every campus: students, agencies, rooms, quotations and invoices. You can approve, hold rooms, mark invoices paid and set prices.', ok: EXEC() },
   { d: '2026-12-17', t: 'New roles: Campus Director and Marketing Manager', p: 'Add them in Users & Roles. Sales managers can also have countries.', ok: ROLE === 'super' },
   { d: '2026-12-17', t: 'Choose what each account sees', p: 'Tap Access on any account and switch pages on or off.', ok: ROLE === 'super' },
   { d: '2026-12-17', t: 'Copy and send logins fast', p: 'After you add an account, tap Copy all for sending. You can also delete accounts.', ok: ROLE === 'super' },
   { d: '2026-12-16', t: 'Hold rooms for 24 hours', p: 'Keep beds for one day while the agency decides. They free themselves after 24 hours.', ok: ACTS() && has('rooms') },
   { d: '2026-12-16', t: 'Sign in with a username', p: 'No email needed to sign in. You can change your username in your account menu.', ok: true },
 ].filter(x => x.ok);
-let G_TAB = 'tut';
+let G_TAB = 'tut', G_SEL = null, G_Q = '';
+const PAGE_DESC = { home: 'Your numbers, to-dos and calendar', approvals: 'Approve registrations and agencies', students: 'Every student and their status', invoices: 'Invoices, payments and PDFs', agencies: 'Partner agencies', rooms: 'Open beds and 24-hour holds', quote: 'Prices, PDF and email quotes', register: 'Register a new student', setup: 'Rooms, courses and prices', users: 'Accounts and what they see', guide: 'Help and what is new' };
 SCREENS.guide = async () => {
   const q = navQ(); if (q === 'access' || q === 'new' || q === 'tut') G_TAB = q;
   try { localStorage.setItem('bp_wn', WN_VER); } catch (e) {} $('.snav a[data-n=guide] .cnt')?.setAttribute('hidden', '');
   const T = TUTS(), N = NEWS(), { can, cant } = canList();
+  if (!T.find(x => x.id === G_SEL)) G_SEL = T[0]?.id;
   paint(head('Guide', 'How to use the BECI Integrated System, what is new, and what your account can do.') + `
-    <div class="tool"><div class="seg" id="gtab">${[['tut', 'Tutorials'], ['new', 'What\'s new'], ['access', 'My access']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${G_TAB === k}">${t}${k === 'new' ? `<em>${N.length}</em>` : ''}</button>`).join('')}</div></div>
+    <div class="tool"><div class="seg" id="gtab">${[['tut', '📘 Tutorials'], ['new', '✨ What\'s new'], ['access', '🔑 My access']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${G_TAB === k}">${t}${k === 'new' ? `<em>${N.length}</em>` : ''}</button>`).join('')}</div></div>
     <div id="gout"></div>`);
+  const strip = h => h.replace(/<[^>]+>/g, '');
+  const panel = () => { const x = T.find(t => t.id === G_SEL); if (!x) return '<p class="empty">Choose a topic.</p>';
+    return `<div class="gph"><span class="gti big">${ic(x.ic, '')}</span><div><h2>${esc(x.t)}</h2><p class="note">${esc(x.sub)} · ${x.steps.length} steps · about ${Math.max(1, Math.round(x.steps.length / 2))} min</p></div>
+      ${x.go && has(x.go) ? `<button class="b p" type="button" data-show="${x.id}">Show me ›</button>` : ''}</div>
+      <ol class="gsteps">${x.steps.map(([h, b], i) => `<li style="animation-delay:${i * 60}ms"><b>${esc(h)}</b><p>${b}</p></li>`).join('')}</ol>
+      ${(() => { const i = T.indexOf(x), nx = T[i + 1]; return nx ? `<button class="gnext" type="button" data-sel="${nx.id}"><small>Next topic</small><b>${esc(nx.t)} ›</b></button>` : ''; })()}`; };
+  const list = () => { const qq = G_Q.trim().toLowerCase(); const L = T.filter(x => !qq || (x.t + ' ' + x.sub + ' ' + x.steps.map(s => s[0] + ' ' + strip(s[1])).join(' ')).toLowerCase().includes(qq));
+    return L.length ? L.map(x => `<button type="button" class="gitem" data-sel="${x.id}" aria-pressed="${x.id === G_SEL}"><span class="gti">${ic(x.ic, '')}</span><span><b>${esc(x.t)}</b><small>${esc(x.sub)} · ${x.steps.length} steps</small></span><i aria-hidden="true">›</i></button>`).join('') : '<p class="empty">No topic matches.</p>'; };
   const draw = () => {
-    if (G_TAB === 'tut') $('#gout').innerHTML = `<div class="gtl">${T.map((x, i) => `<details class="gt card" name="gtut" ${i === 0 ? 'open' : ''} style="animation-delay:${i * 50}ms"><summary><span class="gti">${ic(x.ic, '')}</span><span><b>${esc(x.t)}</b><small>${esc(x.sub)} · ${x.steps.length} steps</small></span><i class="chev" aria-hidden="true">›</i></summary>
-      <ol class="gsteps">${x.steps.map(([h, b]) => `<li><b>${esc(h)}</b><p>${b}</p></li>`).join('')}</ol>
-      ${x.go && has(x.go) ? `<div class="acts"><button class="b p" type="button" data-show="${x.id}">Show me ›</button></div>` : ''}</details>`).join('')}</div>`;
-    if (G_TAB === 'tut') $$('#gout details.gt').forEach(d => d.addEventListener('toggle', () => { if (!d.open) return;
-      $$('#gout details.gt').forEach(o => { if (o !== d && o.open) o.open = false; });
-      setTimeout(() => { const r = d.getBoundingClientRect(); if (r.top < 70 || r.top > innerHeight * .6) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }));
+    if (G_TAB === 'tut') {
+      $('#gout').innerHTML = `<div class="gwrap"><aside class="gside"><label class="search">${ic('search', '')}<input type="search" id="gq" placeholder="Search the guide…" value="${esc(G_Q)}"></label><div class="glist" id="glist">${list()}</div></aside>
+        <section class="card gpanel" id="gpanel">${panel()}</section></div>`;
+      $('#gq').addEventListener('input', () => { G_Q = $('#gq').value; $('#glist').innerHTML = list(); });
+    }
     if (G_TAB === 'new') { const by = {}; N.forEach(n => (by[n.d] = by[n.d] || []).push(n));
-      $('#gout').innerHTML = Object.entries(by).map(([d, L]) => `<section class="card gnew"><h2>${fd(d)}</h2>${L.map(n => `<div class="gn"><span class="gnd" aria-hidden="true">✦</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></div>`).join('')}</section>`).join('') || '<p class="empty">Nothing new for your account.</p>'; }
-    if (G_TAB === 'access') $('#gout').innerHTML = `<section class="card"><div class="acts"><span class="mbav sm">${$('#mbFab .mbav')?.innerHTML || ''}</span><p style="margin:0">You are signed in as <b>${esc($('#accRole').textContent)}</b>.</p></div>
-      <h3 class="gh">Your pages</h3><div class="gpg">${MENU[ROLE].map(k => `<a href="#${k}" class="gpi">${ic(k, '')}<span>${esc(NAMES[k])}</span></a>`).join('')}</div>
-      <h3 class="gh">You can</h3><ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-      ${cant.length ? `<h3 class="gh">Not with this account</h3><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="note">Need another page? Ask the Super Admin${ROLE === 'super' ? ' (that is you – use Access in Users & Roles)' : ''}. Help: ${esc(B.support || '')}</p></section>`;
+      $('#gout').innerHTML = `<div class="gtime">${Object.entries(by).map(([d, L], k) => `<section class="gday"><div class="gdate"><b>${new Date(d + 'T00:00').toLocaleDateString('en', { day: 'numeric' })}</b><small>${new Date(d + 'T00:00').toLocaleDateString('en', { month: 'short', year: 'numeric' })}</small>${k === 0 ? '<span class="st ok">Latest</span>' : ''}</div>
+        <div class="gcards">${L.map((n, i) => `<article class="card gn" style="animation-delay:${i * 40}ms"><span class="gnd" aria-hidden="true">✦</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></article>`).join('')}</div></section>`).join('') || '<p class="empty">Nothing new for your account.</p>'}</div>`; }
+    if (G_TAB === 'access') $('#gout').innerHTML = `<section class="card gme"><div class="gmeh">${avHtml(ME, 'av gav')}<div><small>Signed in as</small><h2>${esc(ME.name)}</h2><span class="st ok">${esc($('#accRole').textContent)}</span></div></div></section>
+      <h3 class="gh">Your pages</h3><div class="gpg">${MENU[ROLE].map((k, i) => `<a href="#${k}" class="gpc card" style="animation-delay:${i * 35}ms"><span class="gti">${ic(k === 'register' ? 'plus' : k, '')}</span><b>${esc(NAMES[k])}</b><small>${esc(PAGE_DESC[k] || '')}</small></a>`).join('')}</div>
+      <div class="gcan"><section class="card"><h3>✅ You can</h3><ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
+      ${cant.length ? `<section class="card"><h3>🚫 Not with this account</h3><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}</div>
+      <p class="note" style="margin-top:14px">Need another page? Ask the Super Admin${ROLE === 'super' ? ' (that is you – use Access in Users & Roles)' : ''}. Help: ${esc(B.support || '')}</p>`;
   };
   $('#gtab').onclick = e => { const b = e.target.closest('button'); if (!b) return; G_TAB = b.dataset.v; $$('#gtab button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
-  $('#gout').onclick = e => { const b = e.target.closest('[data-show]'); if (!b) return; const t = T.find(x => x.id === b.dataset.show); if (!t) return;
+  $('#gout').onclick = e => {
+    const sl = e.target.closest('[data-sel]');
+    if (sl) { G_SEL = sl.dataset.sel; $$('#glist .gitem').forEach(x => x.setAttribute('aria-pressed', x.dataset.sel === G_SEL)); const P = $('#gpanel'); P.innerHTML = panel(); P.classList.remove('swap'); void P.offsetWidth; P.classList.add('swap');
+      if (innerWidth < 900 || P.getBoundingClientRect().top < 64) P.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const b = e.target.closest('[data-show]'); if (!b) return; const t = T.find(x => x.id === b.dataset.show); if (!t) return;
     if (t.id === 'rooms-add' || t.id === 'prices') SET_TAB = 'rooms';
     navTo(t.go); if (t.spot) spotlight(t.spot, t.t); };
   draw();

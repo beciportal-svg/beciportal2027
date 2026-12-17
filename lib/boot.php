@@ -7,7 +7,7 @@ define('APP', 'beciportal');
 define('ROOT', dirname(__DIR__));
 define('UPLOADS', ROOT . '/uploads');
 const CAMPUSES = ['EOP', 'City', 'Sparta'];
-const ROLES = ['super' => 'Super Admin', 'sales' => 'Sales manager', 'director' => 'Campus Director', 'marketing' => 'Marketing Manager', 'agent' => 'Agent', 'student' => 'Student'];
+const ROLES = ['super' => 'Super Admin', 'president' => 'President', 'vp' => 'Vice President', 'sales' => 'Sales manager', 'director' => 'Campus Director', 'marketing' => 'Marketing Manager', 'agent' => 'Agent', 'student' => 'Student'];
 
 /* ---------- settings (config.php is made once by install.php and is never put in GitHub) ---------- */
 function cfg(?string $k = null) {
@@ -82,7 +82,7 @@ function me(): ?array {
     return $m = $u;
 }
 function is_role(string ...$r): bool { $m = me(); return $m && in_array($m['role'], $r, true); }
-function is_staff(): bool { return is_role('super', 'sales', 'director', 'marketing'); }
+function is_staff(): bool { return is_role('super', 'president', 'vp', 'sales', 'director', 'marketing'); }
 /* a Campus Director works on one campus only; '' = every campus */
 function my_campus(?array $m = null): string { $m = $m ?? me(); return $m && $m['role'] === 'director' ? (string)($m['campus'] ?? '') : ''; }
 
@@ -168,6 +168,8 @@ function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): vo
 const PAGES = ['approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
 const ROLE_PAGES = [
     'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users'],
+    'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'vp' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
     'sales' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
     'director' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
     'marketing' => ['approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],

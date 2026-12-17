@@ -34,7 +34,7 @@ function demo_fill(int $by): array {
 
         /* 3. a test account for every role (password: demo1234) */
         $hash = password_hash(DEMO_PASS, PASSWORD_DEFAULT);
-        $U = [['demo.sales', 'Demo Sales Manager', 'sales', null, null, 'Korea, Japan'], ['demo.marketing', 'Demo Marketing Manager', 'marketing', null, null, null],
+        $U = [['demo.president', 'Demo President', 'president', null, null, null], ['demo.vp', 'Demo Vice President', 'vp', null, null, null], ['demo.sales', 'Demo Sales Manager', 'sales', null, null, 'Korea, Japan'], ['demo.marketing', 'Demo Marketing Manager', 'marketing', null, null, null],
               ['demo.eop', 'Demo Director EOP', 'director', 'EOP', null, null], ['demo.city', 'Demo Director City', 'director', 'City', null, null], ['demo.sparta', 'Demo Director Sparta', 'director', 'Sparta', null, null],
               ['demo.agent', 'Min-ji Park', 'agent', null, 'Seoul Study Center', null], ['demo.agent2', 'Yuki Tanaka', 'agent', null, 'Tokyo Bridge Abroad', null], ['demo.agent3', 'Nguyen Thi Lan', 'agent', null, 'Saigon English Link', null]];
         $user = [];
