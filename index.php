@@ -113,11 +113,9 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
     <span class="tsep" aria-hidden="true"></span>
     <div class="acc"><button class="accb" type="button" id="accBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accM"><span class="av" id="accAv">?</span><span class="an" id="meChip"></span><svg class="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="accm" id="accM" role="menu" hidden>
-        <div class="acch"><button type="button" class="avbtn" data-go="photo" aria-label="Change my photo"><span class="av avbig" id="accAv2">?</span><i aria-hidden="true">📷</i></button><div><b id="accName"></b><small id="accRole"></small></div></div>
-        <button role="menuitem" type="button" data-go="photo">Change my photo</button>
-        <button role="menuitem" type="button" data-go="un">Change my username</button>
-        <button role="menuitem" type="button" data-go="pw">Change my password</button>
-        <button role="menuitem" type="button" data-go="help">What can my account do?</button>
+        <div class="acch"><button type="button" class="avbtn" data-go="profile" aria-label="My profile"><span class="av avbig" id="accAv2">?</span><i aria-hidden="true">📷</i></button><div><b id="accName"></b><small id="accRole"></small></div></div>
+        <button role="menuitem" type="button" data-go="profile"><span aria-hidden="true">👤</span>My profile</button>
+        <button role="menuitem" type="button" data-go="help"><span aria-hidden="true">🔑</span>What can my account do?</button>
         <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>
       </div></div>
   </header>

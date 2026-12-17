@@ -42,18 +42,37 @@ const WEEKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24];
 const NATS = ['Korea', 'Japan', 'Taiwan', 'China', 'Vietnam', 'Thailand', 'Mongolia', 'Saudi Arabia', 'Türkiye', 'Russia', 'Brazil', 'Other'];
 /* pop-up notifications (top right): notify(title, text, kind, link) – kind: ok | err | info | warn */
 const NICON = { ok: '<path d="m6 10.3 2.6 2.6L14.2 7"/>', err: '<path d="M10 6v5M10 14h.01"/>', info: '<path d="M10 9v5M10 6h.01"/>', warn: '<path d="M10 6v5M10 14h.01"/>' };
+/* pop-up notifications: short and even. Success/info 4 s, errors 7 s. The timer pauses only while a mouse is
+   really over it, and never longer than 15 s. The same message twice replaces the first one. At most 3 on screen. */
 function notify(title, text = '', kind = 'ok', link = '') {
   let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
-  const n = document.createElement(link ? 'a' : 'div'); n.className = 'note-pop ' + kind; if (link) n.href = link;
-  n.innerHTML = `<i><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${NICON[kind] || NICON.info}</svg></i><span><b></b>${text ? '<small></small>' : ''}</span><button type="button" class="nx" aria-label="Close">×</button><em class="np"></em>`;
+  const key = kind + '|' + title + '|' + text;
+  [...box.children].forEach(o => { if (o.dataset.key === key && o._close) o._close(true); });
+  const n = document.createElement(link ? 'a' : 'div'); n.className = 'note-pop ' + kind + (text ? '' : ' one'); n.dataset.key = key; if (link) n.href = link;
+  n.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  n.innerHTML = `<i aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${NICON[kind] || NICON.info}</svg></i><span class="nt"><b></b>${text ? '<small></small>' : ''}${link ? '<em>Tap to open ›</em>' : ''}</span><button type="button" class="nx" aria-label="Close">×</button><span class="np" aria-hidden="true"></span>`;
   n.querySelector('b').textContent = title; if (text) n.querySelector('small').textContent = text;
-  const ms = kind === 'err' ? 6500 : 4200; n.querySelector('.np').style.animationDuration = ms + 'ms';
-  const close = () => { n.classList.add('out'); setTimeout(() => n.remove(), 380); };
+  const total = kind === 'err' ? 7000 : 4000, bar = n.querySelector('.np');
+  let left = total, started = 0, t = 0, gone = false;
+  const born = Date.now();
+  const close = fast => { if (gone) return; gone = true; clearTimeout(t); clearTimeout(hard); n.classList.add('out'); setTimeout(() => n.remove(), fast ? 150 : 320); };
+  n._close = close;
+  const run = () => { started = Date.now(); clearTimeout(t); t = setTimeout(close, left); bar.style.transition = `transform ${left}ms linear`; bar.style.transform = 'scaleX(0)'; };
+  const pause = () => { if (gone || !started) return; clearTimeout(t); left = Math.max(800, left - (Date.now() - started)); const k = left / total; bar.style.transition = 'none'; bar.style.transform = `scaleX(${k})`; started = 0; };
+  const hard = setTimeout(close, 15000);
   n.querySelector('.nx').onclick = e => { e.preventDefault(); e.stopPropagation(); close(); };
   if (link) n.addEventListener('click', () => setTimeout(close, 50));
-  box.prepend(n); while (box.children.length > 4) box.lastChild.remove();
-  let t = setTimeout(close, ms); n.onmouseenter = () => clearTimeout(t); n.onmouseleave = () => { t = setTimeout(close, 1800); };
+  n.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pause(); });
+  n.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !gone) { left = Math.max(left, 1500); run(); } });
+  box.prepend(n);
+  const live = [...box.children].filter(x => !x.classList.contains('out')); live.slice(3).forEach(x => x._close ? x._close(true) : x.remove());
+  requestAnimationFrame(() => requestAnimationFrame(run));
 }
+/* a date before a field's first allowed day (min) cannot be typed in: it jumps to that day */
+document.addEventListener('change', e => { const i = e.target; if (!(i instanceof HTMLInputElement) || i.type !== 'date' || !i.value) return;
+  if (i.min && i.value < i.min) { i.value = i.min; toast('Dates in the past cannot be chosen.', 'err'); i.dispatchEvent(new Event('input', { bubbles: true })); }
+  else if (i.max && i.value > i.max) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); } }, true);
+try { window.BP = Object.assign(window.BP || {}, { notify }); } catch (e) {}
 /* short messages keep working everywhere: toast(text) = success, toast(text, 'err') = problem */
 function toast(t, kind) { const k = kind || (/^(no |not |please|this |only |choose|write|you cannot|your account|wrong|too many|there |the |couldn|could not|unknown)/i.test(t) ? 'err' : 'ok'); notify(t, '', k); }
 const debounce = (f, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
@@ -84,7 +103,7 @@ const P = { guide: '<path d="M4 4.5c2.2-.9 4.2-.6 6 .9v11c-1.8-1.5-3.8-1.8-6-.9z
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const NAMES = { profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
@@ -156,13 +175,13 @@ async function refreshCounts() {
     const T = todos(d);
     $('#bellDot').hidden = !T.some(t => t.n > 0);
     if (!refreshCounts.done) { refreshCounts.done = true; const w = T.filter(t => t.n > 0 && t.go !== 'pw');
-      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].n} · ${w[0].t}` : `${w.length} things need you`, w.length === 1 ? 'Tap to open' : w.map(t => `${t.t} (${t.n})`).join(' · '), 'info', '#' + w[0].go), 900); }
+      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].t} (${w[0].n})` : `${w.length} things need you`, w.length === 1 ? '' : w.map(t => `${t.t} (${t.n})`).join(' · '), 'info', '#' + w[0].go), 900); }
     $('#bellL').innerHTML = todoList(T);
   } catch (e) {}
 }
 function route() {
   let k = NAVV.split('?')[0];
-  if (!MENU[ROLE].includes(k) && !(k === 'register' && (['super', 'sales', 'director'].includes(ROLE) || EXEC()) && (ME.pages || []).includes('register'))) k = 'home';
+  if (k !== 'profile' && !MENU[ROLE].includes(k) && !(k === 'register' && (['super', 'sales', 'director'].includes(ROLE) || EXEC()) && (ME.pages || []).includes('register'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -209,7 +228,7 @@ dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[
 
 /* ---------- light / dark mode ---------- */
 const TH_ICON = { auto: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/>', light: '<circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/>', dark: '<path d="M15.8 12.6A6.6 6.6 0 0 1 7.4 4.2a6.6 6.6 0 1 0 8.4 8.4z"/>' };
-function themeSet(t) { const r = document.documentElement; if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); try { localStorage.setItem('bp_theme', t); } catch (e) {}
+function themeSet(t) { const r = document.documentElement; r.classList.add('thx'); clearTimeout(themeSet.t); themeSet.t = setTimeout(() => r.classList.remove('thx'), 450); if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); try { localStorage.setItem('bp_theme', t); } catch (e) {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0f1113' : '#ffffff';
   $$('#thm button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); }
 function themeInit() { const box = $('#thm'); if (!box) return; let t = 'auto'; try { t = localStorage.getItem('bp_theme') || 'auto'; } catch (e) {}
@@ -291,7 +310,7 @@ SCREENS.quote = async () => {
       <label class="f">Room type<div class="pick" data-pick="room">${roomPicks(q.campus, q.room)}</div></label>
     </fieldset>
     <fieldset class="fs"><legend><i>2</i>Dates &amp; students</legend>
-      <div class="fg"><label class="f">Start date<input type="date" name="start" value="${esc(q.start)}"></label>
+      <div class="fg"><label class="f">Start date<input type="date" name="start" value="${esc(q.start < B.today ? nextMonday() : q.start)}" min="${esc(B.today)}"></label>
       <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), q.weeks)}</select></label>
       <label class="f">Number of students<input type="number" name="students" min="1" max="30" value="${q.students}"></label></div>
     </fieldset>
@@ -346,7 +365,7 @@ SCREENS.rooms = async () => {
   const r = RS || { start: nextMonday(), weeks: 8 };
   const staff = ROLE !== 'agent';
   paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates.', ACTS() ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '') + `
-  <form class="card rcf" id="rf"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start)}"></label>
+  <form class="card rcf" id="rf"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start < B.today ? nextMonday() : r.start)}" min="${esc(B.today)}"></label>
     <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label>
     <div class="rcq"><span class="note">Quick:</span>${[0, 1, 2, 4].map(k => `<button type="button" class="chipb" data-q="${k}">${k ? '+' + k + ' wk' : 'Next Monday'}</button>`).join('')}</div>
     <div class="rcd" id="rh"></div></form>
@@ -447,7 +466,7 @@ SCREENS.register = async () => {
     <fieldset class="fs"><legend><i>1</i>Student profile</legend><div class="fg">
       <label class="f"><span>Full name (as on passport) <span class="req">*</span></span><input type="text" name="name" required maxlength="160" autocomplete="off"></label>
       <label class="f"><span>Gender <span class="req">*</span></span><select name="gender">${opts([['F', 'Female'], ['M', 'Male']], 'F')}</select></label>
-      <label class="f"><span>Date of birth <span class="req">*</span></span><input type="date" name="dob" required></label>
+      <label class="f"><span>Date of birth <span class="req">*</span></span><input type="date" name="dob" required max="${esc(B.today)}"></label>
       <label class="f"><span>Nationality <span class="req">*</span></span><select name="nationality">${opts((ED && ED.nationality && !NATS.includes(ED.nationality) ? [ED.nationality, ...NATS] : NATS).map(n => [n, n]), ED?.nationality || 'Korea')}</select></label>
       <label class="f"><span>Passport no. <span class="req">*</span></span><input type="text" name="passport" required maxlength="40" autocomplete="off"></label></div></fieldset>
     <fieldset class="fs"><legend><i>2</i>Course &amp; accommodation</legend>
@@ -1009,6 +1028,51 @@ function photoSheet(u, done) {
     $('#phGo', el).disabled = true; try { const r = await api('photo_set', fd, true); if (mine) { ME.photo = r.photo; setAv(); } closeSheet(); toast(r.msg); done && done(); } catch (er) { toast(er.message, 'err'); $('#phGo', el).disabled = false; } };
   const del = $('#phDel', el); if (del) del.onclick = async () => { try { const r = await api('photo_del', { id: u.id }); if (mine) { ME.photo = ''; setAv(); } closeSheet(); toast(r.msg); done && done(); } catch (er) { toast(er.message, 'err'); } };
 }
+
+/* =================== MY PROFILE: everything about my own account on one page =================== */
+SCREENS.profile = SCREENS.s_profile = async () => {
+  const edu = ROLE === 'student' && B.educare, realEmail = /@users\.beciportal$/.test(ME.email || '') ? '' : (ME.email || '');
+  const extra = [ROLE === 'agent' && ['Agency', ME.agency], ME.campus && ['Campus', ME.campus + ' Campus'], ME.mcountry && ['Countries', ME.mcountry], ME.since && ['Member since', fd(ME.since)]].filter(Boolean);
+  paint(head('My Profile', 'Your photo, name, contact email, username and password – all in one place.') + `
+  <div class="pf">
+    <section class="card pfc"><button type="button" class="pfav" id="pfPh" aria-label="Change my photo">${avHtml(ME, 'av pfbig')}<span>📷 Change photo</span></button>
+      <h2 id="pfName">${esc(ME.name)}</h2><span class="st ok">${esc($('#accRole').textContent)}</span>
+      <div class="pfkv">${[['Username', '@' + ME.username], ...extra].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      <button class="b" type="button" data-go="help" style="width:100%;margin-top:6px">🔑 What can my account do?</button></section>
+    <div class="pfr">
+      <form class="card pfs" id="pfInfo"><div class="pfh"><span class="gti">${ic('users', '')}</span><div><h2>Personal details</h2><p class="note">${edu ? 'Your details come from EduCare. Ask BECI to change them.' : 'Shown to BECI staff and on your activity.'}</p></div></div>
+        <div class="fg"><label class="f">Full name<input type="text" name="name" maxlength="120" value="${esc(ME.name)}" ${edu ? 'disabled' : 'required'}></label>
+        <label class="f"><span>Contact email <small>(optional)</small></span><input type="email" name="email" maxlength="160" value="${esc(realEmail)}" placeholder="name@example.com" ${edu ? 'disabled' : ''}></label></div>
+        ${edu ? '' : '<div class="acts"><button class="b p" type="submit" disabled>Save details</button><span class="note pfst"></span></div>'}</form>
+      ${ROLE === 'student' ? '' : `<form class="card pfs" id="pfUn"><div class="pfh"><span class="gti">${ic('key', '') || '🔑'}</span><div><h2>Username</h2><p class="note">You sign in with this. 3–40 letters or numbers; dot, dash and underscore are OK.</p></div></div>
+        <label class="f">Username<div class="pfin"><span>@</span><input type="text" name="username" maxlength="40" value="${esc(ME.username)}" autocapitalize="none" spellcheck="false" autocomplete="username"></div></label>
+        <div class="acts"><button class="b p" type="submit" disabled>Save username</button><span class="note pfst"></span></div></form>`}
+      ${edu ? '' : `<form class="card pfs" id="pfPw"><div class="pfh"><span class="gti">🔒</span><div><h2>Password</h2><p class="note">At least 8 characters. You stay signed in on this device.</p></div></div>
+        <div class="fg"><label class="f">Current password<input type="password" name="old" autocomplete="current-password" required></label>
+        <label class="f">New password<input type="password" name="new" minlength="8" autocomplete="new-password" required></label>
+        <label class="f">Repeat new password<input type="password" name="new2" minlength="8" autocomplete="new-password" required></label>
+        <div class="pwm" id="pwMeter"><i></i><span></span></div></div>
+        <div class="acts"><label class="note pfshow"><input type="checkbox" id="pwShow"> Show passwords</label><span style="flex:1"></span><button class="b p" type="submit" disabled>Change password</button><span class="note pfst"></span></div></form>`}
+    </div></div>`);
+  $('#pfPh').onclick = () => photoSheet(null, () => SCREENS.profile());
+  const busy = (f, on, t) => { const b = $('button[type=submit]', f); if (b) b.disabled = on; if (t != null) $('.pfst', f).textContent = t; };
+  const watch = (f, ok) => { if (!f) return; const b = $('button[type=submit]', f); f.addEventListener('input', () => { b.disabled = !ok(); $('.pfst', f).textContent = ''; }); };
+  const fi = $('#pfInfo'); watch(fi, () => fi.name.value.trim().length > 1 && (fi.name.value.trim() !== ME.name || fi.email.value.trim() !== realEmail));
+  fi.onsubmit = async e => { e.preventDefault(); busy(fi, true, 'Saving…'); try { const r = await api('profile_save', { name: fi.name.value, email: fi.email.value });
+    ME.name = r.name; ME.email = r.email || ME.email; $('#pfName').textContent = r.name; $('#accName').textContent = r.name; $('#meChip').textContent = ROLE === 'agent' ? (ME.agency || r.name) : r.name.split(' ')[0]; setAv(); busy(fi, true, '✓ Saved'); toast(r.msg); }
+    catch (er) { busy(fi, false, ''); toast(er.message, 'err'); } };
+  const fu = $('#pfUn'); if (fu) { watch(fu, () => /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(fu.username.value.trim()) && fu.username.value.trim().toLowerCase() !== ME.username);
+    fu.onsubmit = async e => { e.preventDefault(); busy(fu, true, 'Saving…'); try { const r = await api('username_change', { username: fu.username.value }); ME.username = fu.username.value.trim().toLowerCase(); fu.username.value = ME.username; busy(fu, true, '✓ Saved'); toast(r.msg); SCREENS.profile(); }
+      catch (er) { busy(fu, false, ''); toast(er.message, 'err'); } }; }
+  const fp = $('#pfPw'); if (fp) {
+    const score = v => [v.length >= 8, v.length >= 12, /[A-Z]/.test(v) && /[a-z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v)].filter(Boolean).length;
+    watch(fp, () => fp.old.value && fp.new.value.length >= 8 && fp.new.value === fp.new2.value);
+    fp.addEventListener('input', () => { const v = fp.new.value, sc = v ? score(v) : 0, m = $('#pwMeter'); m.dataset.s = sc; $('i', m).style.width = sc * 20 + '%';
+      $('span', m).textContent = !v ? '' : fp.new2.value && fp.new2.value !== v ? 'The two new passwords are not the same' : ['Too short', 'Weak', 'OK', 'Good', 'Strong', 'Very strong'][sc]; });
+    $('#pwShow').onchange = e => $$('input[type=password],input[data-pw]', fp).forEach(i => { i.dataset.pw = 1; i.type = e.target.checked ? 'text' : 'password'; });
+    fp.onsubmit = async e => { e.preventDefault(); busy(fp, true, 'Saving…'); try { const r = await api('pw_change', { old: fp.old.value, new: fp.new.value }); fp.reset(); $('#pwMeter i').style.width = 0; $('#pwMeter span').textContent = ''; ME.mustChange = false; busy(fp, true, '✓ Changed'); toast(r.msg); }
+      catch (er) { busy(fp, false, ''); toast(er.message, 'err'); } }; }
+};
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
 const WN_VER = '2026-12-17b';

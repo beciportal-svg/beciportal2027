@@ -43,7 +43,7 @@ function photo_url(array $u): string { return !empty($u['photo']) ? 'api.php?a=a
 function photo_path(int $id): string { return UPLOADS . '/avatars/u' . $id . '.jpg'; }
 function boot_data(array $m): array {
     return [
-        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'photo' => photo_url($m), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
+        'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'photo' => photo_url($m), 'since' => substr((string)$m['created_at'], 0, 10), 'mcampus' => (string)($m['campus'] ?? ''), 'mcountry' => (string)($m['country'] ?? ''), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
         'campuses' => CAMPUSES,
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
@@ -130,6 +130,19 @@ case 'username_change':
     logit('username', 'changed own username');
     out(['msg' => 'Username changed. Use "' . $un . '" next time you sign in.']);
 
+case 'profile_save':   // My profile: own name and contact email
+    $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
+    if ($m['role'] === 'student' && educare_on()) fail('Your details come from EduCare. Please ask BECI to change them.');
+    $name = trim(preg_replace('/\s+/', ' ', str('name', 120)));
+    if (mb_strlen($name) < 2) fail('Please write your name.');
+    $em = strtolower(str('email', 160));
+    if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Please write a valid email, or leave it empty.');
+    $email = $em !== '' ? $em : ($m['username'] ?: 'user' . $m['id']) . '@users.beciportal';
+    if (one('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $m['id']])) fail('This email is used by another account.');
+    q('UPDATE users SET name = ?, email = ? WHERE id = ?', [$name, $email, $m['id']]);
+    logit('profile', 'updated own profile');
+    out(['msg' => 'Profile saved', 'name' => $name, 'email' => $em]);
+
 case 'pw_change':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
     if ($m['role'] === 'student' && educare_on()) fail('Students change their password in EduCare.');
@@ -181,6 +194,7 @@ case 'quote_save':
     $m = need('agent', 'super', 'sales', 'president', 'vp', 'director', 'marketing');
     $campus = str('campus'); $course = int_('course'); $room = int_('room'); $start = str('start'); $weeks = max(1, min(52, int_('weeks'))); $n = max(1, min(30, int_('students') ?: 1));
     if (!in_array($campus, CAMPUSES, true) || !valid_date($start) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$course]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$room, $campus])) fail('Please choose campus, course, room and start date.');
+    if ($start < today()) fail('The start date is in the past. Please choose today or a later date.');
     $pr = price($course, $room, $weeks, $n);
     $free = free_beds($campus, $room, $start, $weeks);
     if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks)]);
@@ -217,6 +231,7 @@ case 'rooms':
     need();
     $start = str('start'); $weeks = max(1, min(52, int_('weeks')));
     if (!valid_date($start)) fail('Choose a check-in date.');
+    if ($start < today()) fail('The check-in date is in the past. Please choose today or a later date.');
     $grid = [];
     foreach (all('SELECT id, campus, rooms, cap FROM room_types WHERE active = 1 ORDER BY sort, id') as $r)
         $grid[$r['campus']][$r['id']] = ['free' => free_beds($r['campus'], (int)$r['id'], $start, $weeks), 'held' => held_beds($r['campus'], (int)$r['id'], $start, $weeks), 'rooms' => (int)$r['rooms'], 'beds' => (int)$r['rooms'] * (int)$r['cap']];

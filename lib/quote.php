@@ -24,6 +24,7 @@ function quote_build(array $in, ?array $m) {
         $agency = $m && $m['role'] === 'agent' ? (string)$m['agency_name'] : (string)($in['agency'] ?? '');
     }
     if (!in_array($p['campus'], CAMPUSES, true) || !valid_date($p['start'])) return 'Please choose campus, course, room and start date.';
+    if (!$no && $p['start'] < today()) return 'The start date is in the past. Please choose today or a later date.';
     $c = one('SELECT name FROM courses WHERE id = ?', [$p['course']]); $r = one('SELECT name, building, cap FROM room_types WHERE id = ? AND campus = ?', [$p['room'], $p['campus']]);
     if (!$c || !$r) return 'Please choose campus, course, room and start date.';
     $room = ($p['campus'] === 'EOP' && $r['building'] ? str_replace('EOP ', '', $r['building']) . ' · ' : '') . $r['name'];
