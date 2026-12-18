@@ -339,7 +339,7 @@ case 'rooms_sheet':   // see (do = '') or apply (do = 'apply') the room list fro
         else q('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, labels, genders, active, sort) VALUES (?,?,?,?,0,?,?,?,1,?)', [$p['campus'], $p['building'], $p['name'], $p['cap'], count($p['rooms']), $labels, $gs, (int)val('SELECT COALESCE(MAX(sort),0)+1 FROM room_types')]);
     }
     /* students not yet arrived get placed again into the real rooms */
-    q("UPDATE students SET bed = NULL, bed_lock = 0 WHERE start_date > ? AND campus IN ('EOP','City')", [today()]);
+    q("UPDATE students SET bed = NULL, bed_lock = 0 WHERE start_date > ?", [today()]);
     db()->commit();
     logit('setup', 'room list applied from the room sheet (' . count($plan) . ' room types)');
     out(['msg' => 'Room list applied: ' . array_sum(array_map(fn($p) => count($p['rooms']), $plan)) . ' rooms in ' . count($plan) . ' room types']);

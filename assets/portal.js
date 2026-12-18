@@ -708,7 +708,7 @@ SCREENS.board = async () => {
   };
   const load = async () => { const my = ++seq;
     try { const d = await api('board', { campus: BD.campus, from: BD.from, weeks: BD.weeks }); if (my !== seq || !$('#bdOut')) return; D = d; BD.from = d.from; draw();
-      const tip = $('#bdSheetTip'); if (tip) tip.innerHTML = d.is_super ? `<div class="bdtip"><span>📋 <b>Room list from the room sheet</b> – real room numbers, room types and male / female floors for EOP and City.</span><button class="b" type="button" id="bdSheet">See and apply</button></div>` : '';
+      const tip = $('#bdSheetTip'); if (tip) tip.innerHTML = d.is_super ? `<div class="bdtip"><span>📋 <b>Room list from the room sheet</b> – real room numbers, room types and male / female floors for all three campuses.</span><button class="b" type="button" id="bdSheet">See and apply</button></div>` : '';
       $('#bdSheet')?.addEventListener('click', sheetRooms); }
     catch (e) { if ($('#bdOut')) out.innerHTML = `<p class="note">${esc(e.message)}</p>`; } };
   $('#bdBack').onclick = () => navTo('rooms');
@@ -725,10 +725,10 @@ SCREENS.board = async () => {
     let d; try { d = await api('rooms_sheet', {}); } catch (e) { toast(e.message, 'err'); return; }
     const gl = g => g === 'M' ? '<i class="gtag M">♂</i>' : g === 'F' ? '<i class="gtag F">♀</i>' : '';
     const byC = {}; d.plan.forEach(p => (byC[p.campus] = byC[p.campus] || []).push(p));
-    const el = sheet('Room list from the room sheet', `<p class="note" style="margin-top:0">This sets the real rooms of EOP (Dormitories and Mansion) and City from the room sheet. Prices stay the same. Students who have not arrived yet are placed again into these rooms. Sparta is not in the sheet with room types, so it is not changed.</p>
+    const el = sheet('Room list from the room sheet', `<p class="note" style="margin-top:0">This sets the real rooms of all three campuses from the room sheet. Prices stay the same. Students who have not arrived yet are placed again into these rooms.</p>
       ${Object.entries(byC).map(([c, L]) => `<h3 class="gh" style="margin:14px 0 6px">${camp(c)} Campus</h3>${L.map(p => `<div class="rsr"><div><b>${esc((p.building ? p.building.replace(/^EOP /, '') + ' · ' : '') + p.name)}</b><small>${p.rooms.length} room${p.rooms.length === 1 ? '' : 's'} · ${p.cap} bed${p.cap === 1 ? '' : 's'} each${p.was !== null && (p.was !== p.rooms.length || p.cap_was !== p.cap) ? ` · now ${p.was} rooms${p.cap_was !== p.cap ? ', ' + p.cap_was + ' beds' : ''}` : p.id ? '' : ' · new room type'}</small></div>
         <div class="rsn">${p.rooms.map((n, i) => `<span>${esc(n)}${gl(p.g[i])}</span>`).join('')}</div></div>`).join('')}`).join('')}
-      <p class="note">EOP Dormitories: 2nd floor male, 3rd and 4th floor female. Mansion: 5th floor male, 6th floor female, 7th floor anyone. City: rooms 719–721 are left out (VP room and staff offices in the sheet). You can change any room later with ✎ Edit room numbers.</p>`,
+      <p class="note">EOP Dormitories: 2nd floor male, 3rd and 4th floor female. Mansion: 5th floor male, 6th and 7th floor female. Sparta: 2nd floor male, 3rd floor female. City: 805 and 816 female, 806 male; studios with a blocked second bed are single, 813, 817, 819 and 820 are double. Rooms 719–721 and 321 are empty in 2026 and left out. Taken from the 2026 weeks of the sheet only. You can change any room later with ✎ Edit room numbers.</p>`,
       '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="rsGo">Apply room list</button>');
     $('#rsGo', el).onclick = async () => { try { toast((await api('rooms_sheet', { do: 'apply' })).msg); closeSheet(); try { B = await api('me'); } catch (e2) {} load(); } catch (e) { toast(e.message, 'err'); } };
   };
@@ -1489,7 +1489,7 @@ const APP_VER = RELEASES[0].v;
 const NEWS = () => [
   { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Real room numbers', p: 'Tap ✎ Add room numbers in the comprehensive view (or Admin setup › Rooms) and type 202, 203 … Students keep their room when you rename it.', ok: ['super', 'sales', 'director', 'president', 'vp'].includes(ROLE) },
-  { v: '1.6', k: 'new', t: 'Room list from the room sheet', p: 'In the comprehensive view, tap “See and apply” to use the real room numbers, room types and male / female floors of EOP and City from the room sheet.', ok: ROLE === 'super' },
+  { v: '1.6', k: 'new', t: 'Room list from the room sheet', p: 'In the comprehensive view, tap “See and apply” to use the real room numbers, room types and male / female floors of all three campuses from the room sheet.', ok: ROLE === 'super' },
   { v: '1.6', k: 'fix', t: 'Notification ✕ only closes', p: 'Tapping ✕ on a notification closes it. Tap the message itself to open the page.', ok: true },
   { v: '1.6', k: 'better', t: 'No meal plan to choose', p: 'Registration no longer asks for a meal plan.', ok: has('register') },
   { v: '1.6', k: 'rule', t: 'Male and female rooms', p: 'Set each room to ♂ male, ♀ female or anyone (like the floors in the room sheet). Students only go to rooms of their gender, and a shared room never has male and female students at the same time.', ok: ROLE !== 'student' },
