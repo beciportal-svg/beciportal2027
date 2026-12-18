@@ -1354,3 +1354,13 @@ html.lt .mtn{opacity:.55}
 /* desktop: the sidebar already shows the logo and name */
 @media (min-width:1025px){.top .ttl,.top .beta{display:none}}
 .rolesbox.racc>p,.rolesbox.racc>.raccg{margin-left:18px;margin-right:18px}.rolesbox.racc>p:last-child{margin-bottom:16px}
+/* language picker */
+.lsel{position:relative;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:13.5px;font-weight:700;cursor:pointer}
+.lsel select{appearance:none;-webkit-appearance:none;border:0;background:none;color:inherit;font:inherit;padding:0 14px 0 0;cursor:pointer;outline:0;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 5px) 55%,100% 55%;background-size:5px 5px;background-repeat:no-repeat}
+.lsel:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc,#2563eb) 35%,transparent)}
+.ax-lang{display:flex;justify-content:flex-end;margin:-26px -20px 6px 0}
+.ax-lang .lsel{background:rgba(255,255,255,.14);border-color:var(--axl)}
+.accl{padding:6px 10px 8px}
+.accl .lsel{width:100%;justify-content:flex-start}
+.accl .lsel select{flex:1}
+@media (max-width:480px){.ax-lang{margin:-20px -8px 6px 0}}

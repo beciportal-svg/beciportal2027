@@ -195,7 +195,7 @@ function route() {
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === k));
-  document.title = (NAMES[k] || 'BECI') + ' · BECI Integrated System';
+  document.title = (window.I18N ? I18N.t(NAMES[k] || 'BECI') : (NAMES[k] || 'BECI')) + ' · BECI Integrated System';
   ENTER = true; navPill();
   /* keep the old page (dimmed) while the new one loads; a placeholder appears only if loading is slow */
   view.classList.add('busy'); clearTimeout(SKT);
@@ -1575,7 +1575,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '1.6';
+const WN_VER = '1.7';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1635,6 +1635,7 @@ const TUTS = () => [
 ].filter(x => x.ok);
 /* What's new: versions, newest first. k = new | better | rule | fix */
 const RELEASES = [
+  { v: '1.7', d: '2026-12-18', t: 'Your language' },
   { v: '1.6', d: '2026-12-18', t: 'Comprehensive room view' },
   { v: '1.5', d: '2026-12-18', t: 'Study plans over more campuses' },
   { v: '1.4', d: '2026-12-18', t: 'Campus rules' },
@@ -1645,6 +1646,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
+  { v: '1.7', k: 'new', t: 'The system in your language', p: 'Tap 🌐 on the sign-in page or in your account menu (top right) and choose 한국어, 日本語, 繁體中文, 简体中文, Tiếng Việt or Монгол. Menus, pages, messages, Mabi and the Guide change. Names, agencies, courses and rooms stay as written.', ok: true },
   { v: '1.6', k: 'better', t: 'Cleaner and faster', p: 'Shorter page titles and descriptions, no repeated buttons on the Dashboard, “Arriving soon” instead of a second list, every registration gets its number (C-2026-…) at once, and Approvals opens in one step.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right. He greets you with what needs you today, shows questions for your account, opens pages for you (“open invoices”), and answers: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Smart Mabi (optional)', p: 'Rooms & Prices › Smart Mabi: add a free Groq key or a Claude key, and Mabi answers any other question too – only from the system’s data, with daily limits.', ok: ROLE === 'super' },

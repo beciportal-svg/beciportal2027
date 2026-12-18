@@ -6,6 +6,9 @@ boot_web();
 header('Cache-Control: no-store');
 $m = me();
 $v = fn($f) => @filemtime(__DIR__ . '/assets/' . $f);
+$lv = max(array_map('filemtime', glob(__DIR__ . '/assets/lang/*.json') ?: [__FILE__]));
+/* language picker (filled by assets/i18n.js) */
+$LSEL = '<label class="lsel" translate="no"><span aria-hidden="true">🌐</span><select class="lsel-s" aria-label="Language"></select></label>';
 $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 ?><!DOCTYPE html>
 <html lang="en">
@@ -20,6 +23,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <meta name="color-scheme" content="light dark">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&display=swap">
+<script src="assets/i18n.js?v=<?= $v('i18n.js') ?>" data-v="<?= $lv ?>"></script>
 <link rel="stylesheet" href="assets/portal.css?v=<?= $v('portal.css') ?>">
 <script>try{var t=localStorage.getItem('bp_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}
 /* html.lt = the page is in light mode right now (for the light sidebar and the black logo) */
@@ -30,6 +34,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <main class="ax">
   <div class="ax-bg" aria-hidden="true"><img src="assets/signin-bg.webp" alt=""></div>
   <div class="ax-card" id="axc">
+    <div class="ax-lang"><?= $LSEL ?></div>
     <div class="ax-mabi" aria-hidden="true"><?= $MABI ?></div>
     <section id="inBox">
       <h1>BECI Integrated System <span class="beta">Beta</span></h1>
@@ -119,6 +124,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
         <div class="acch"><button type="button" class="avbtn" data-go="profile" aria-label="My profile"><span class="av avbig" id="accAv2">?</span><i aria-hidden="true">📷</i></button><div><b id="accName"></b><small id="accRole"></small></div></div>
         <button role="menuitem" type="button" data-go="profile"><span aria-hidden="true">👤</span>My profile</button>
         <button role="menuitem" type="button" data-go="help"><span aria-hidden="true">🔑</span>What can my account do?</button>
+        <div class="accl"><?= $LSEL ?></div>
         <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>
       </div></div>
   </header>
