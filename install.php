@@ -57,7 +57,7 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cnt = fn($sql) => (int)$pdo->query($sql)->fetchColumn();
             $set = function ($k, $v) use ($pdo, $ins) { $q = $pdo->prepare('SELECT COUNT(*) FROM settings WHERE k = ?'); $q->execute([$k]); if (!(int)$q->fetchColumn()) $ins('INSERT INTO settings (k, v) VALUES (?, ?)', [$k, $v]); };
             $set('reg_fee', '100');
-            $set('schema', '15');
+            $set('schema', '16');
             $set('bank', "Bank: (add BECI's bank name)\nAccount name: APIBECI International Academy\nAccount no.: (add)\nSWIFT: (add)");
             if (!$cnt('SELECT COUNT(*) FROM courses')) foreach ([['Native ESL', 300], ['Intensive ESL', 320], ['Speaking Guarantee', 275], ['IELTS Intensive', 350], ['TOEIC', 330], ['Lite ESL', 220]] as $i => $r)
                 $ins('INSERT INTO courses (name, price_week, sort) VALUES (?, ?, ?)', [$r[0], $r[1], $i]);

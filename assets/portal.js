@@ -122,6 +122,9 @@ const MENU = {
   super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users', 'logs'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
 /* who registers students is set by the Super Admin in Users & Roles › Role access */
+/* the dashboard numbers are used by the start-up notice and the Dashboard: one request for both when they come close together */
+let HOMEP = null;
+const homeData = () => { if (HOMEP && Date.now() - HOMEP.t < 5000) return HOMEP.p; HOMEP = { t: Date.now(), p: api('home') }; HOMEP.p.catch(() => { HOMEP = null; }); return HOMEP.p; };
 const CANREG = () => ROLE !== 'student' && MENU[ROLE].includes('register');
 const TABS = { president: ['home', 'approvals', 'students', 'invoices', 'rooms'], vp: ['home', 'approvals', 'students', 'invoices', 'rooms'], student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
@@ -174,13 +177,14 @@ function buildNav() {
 async function refreshCounts() {
   if (ROLE === 'student') { $('#bellDot').hidden = true; $('#bellL').innerHTML = '<p class="empty">No alerts.</p>'; return; }
   try {
-    const d = await api('home');
+    const d = await homeData();
     counts = ROLE === 'agent' ? { students: 0, invoices: d.overdue } : { approvals: d.stats.pending + d.stats.agenciesPending, invoices: d.overdue };
     $$('.cnt[data-c]:not(.newb), .tbn[data-c]').forEach(el => { const n = counts[el.dataset.c] || 0; el.textContent = n ? String(n) : ''; if (el.classList.contains('cnt')) el.hidden = !n; });
     const T = todos(d);
     $('#bellDot').hidden = !T.some(t => t.n > 0);
     if (!refreshCounts.done) { refreshCounts.done = true; const w = T.filter(t => t.n > 0 && t.go !== 'pw');
-      if (w.length) setTimeout(() => notify(w.length === 1 ? `${w[0].t} (${w[0].n})` : `${w.length} things need you`, w.length === 1 ? '' : w.map(t => `${t.t} (${t.n})`).join(' · '), 'info', '#' + w[0].go), 900); }
+      /* the Dashboard already lists these in To-Do & Alerts: the pop-up only appears when you start on another page */
+      if (w.length && String(NAVV || 'home').split('?')[0] !== 'home') setTimeout(() => notify(w.length === 1 ? `${w[0].t} (${w[0].n})` : `${w.length} things need you`, w.length === 1 ? '' : w.map(t => `${t.t} (${t.n})`).join(' · '), 'info', '#' + w[0].go), 900); }
     $('#bellL').innerHTML = todoList(T);
   } catch (e) {}
 }
@@ -283,7 +287,7 @@ const SCREENS = {};
 
 /* ---------- Home ---------- */
 SCREENS.home = async () => {
-  const d = await api('home'), s = d.stats, bs = d.byStatus;
+  const d = await homeData(), s = d.stats, bs = d.byStatus;
   const who = ROLE === 'agent' ? ME.agency : ME.name.split(' ')[0];
   const qa = ROLE === 'agent'
     ? [['quote', 'Get a Quotation', 'Tuition & fees', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#7b4fd6'], ['register', 'Student Registration', 'Register a student', '#00873F'], ['students', 'Students', 'All my students', '#e8762c'], ['invoices', 'Invoices', 'View & print', '#c2410c']]
@@ -294,9 +298,9 @@ SCREENS.home = async () => {
   const tot = parts.reduce((a, [k]) => a + (bs[k] || 0), 0);
   let acc = 0; const stops = tot ? parts.map(([k, , c]) => { const from = acc; acc += (bs[k] || 0) / tot * 360; return `${c} ${from}deg ${acc}deg`; }).join(',') : 'var(--chip) 0 360deg';
   const T = todos(d), tn = T.reduce((a, t) => a + (t.n ? 1 : 0), 0);
-  paint(`<header class="ph"><div><h1>Welcome, ${esc(who)}! 👋</h1><p>Welcome to the BECI Integrated System.</p></div></header>
-    <h2 class="sect">Quick Actions</h2>
-    <div class="qa">${qa.filter(([v]) => MENU[ROLE].includes(v)).map(([v, t, sub, c]) => `<a href="#${v}" style="--c:${c}">${ic(v, '')}<b>${esc(t)}</b><small>${esc(sub)}<span aria-hidden="true">›</span></small></a>`).join('')}</div>
+  /* the menu already lists every page: the dashboard only offers the two things agents start most often */
+  const main = [CANREG() && `<a class="b p" href="#register">${ic('plus', '')}Register a student</a>`, has('quote') && ROLE === 'agent' && `<a class="b" href="#quote">${ic('quote', '')}Get a quotation</a>`].filter(Boolean).join('');
+  paint(head(`Welcome, ${who}! 👋`, new Date(B.today + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), ROLE === 'agent' ? main : '') + `
     <div class="dg3">
       <section class="card"><div class="ch"><h2>Task Overview</h2><a href="#students">View all ›</a></div>
         <div class="donut"><div class="ring" style="background:conic-gradient(${stops})"><div><span><small>Total students</small><b>${tot}</b></span></div></div>
@@ -306,7 +310,7 @@ SCREENS.home = async () => {
       <section class="card"><div class="ch"><h2>To-Do &amp; Alerts${tn ? `<span class="cntb">${tn}</span>` : ''}</h2></div>${todoList(T)}</section>
     </div>
     <div class="dg2">
-      <section class="card"><div class="ch"><h2>Registered Students</h2><a href="#students">Students ›</a></div>${studentTable(d.list, true)}</section>
+      <section class="card"><div class="ch"><h2>Arriving soon</h2><a href="#students">Students ›</a></div>${(d.upcoming || []).length ? `<div class="tw"><table class="t"><thead><tr><th>Student</th><th>Campus</th><th>Starts</th></tr></thead><tbody>${d.upcoming.slice(0, 6).map(x => `<tr class="rw" data-stu="${x.id}"><td><b>${esc(x.name)}</b><small>${esc(ROLE === 'agent' ? (x.course || '') : x.agency)}</small></td><td>${camp(x.campus)}</td><td class="nw">${fds(x.start_date)} · ${x.weeks} wks</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No students arriving soon.</p>'}</section>
       <section class="card"><h2>Key Schedule</h2><div id="calBox"></div></section>
     </div>`);
   calendar(B.today.slice(0, 7), B.today);
@@ -345,7 +349,7 @@ SCREENS.quote = async () => {
   const q = QS || { campus: 'City', course: B.courses[0]?.id, room: firstRoom('City'), start: nextMonday(), weeks: 8, students: 1 };
   const roomPicks = (c, sel) => roomsOf(c).map(r => `<button type="button" data-v="${r.id}" aria-pressed="${String(r.id) === String(sel)}">${esc(rname(r))}<br><small style="font-weight:600">${r.cap} pax${+r.wk ? ' · ' + usd(r.wk) + '/wk' : ''}</small></button>`).join('') || '<p class="note">No room types for this campus yet (Rooms & Prices).</p>';
   const ql = await api('quotes');
-  paint(head('Quotation Request', 'Pick a campus, course and room. The price updates as you choose.') + `
+  paint(head('Quotation', 'Price for any campus, course, room and dates.') + `
   <div class="g2"><form class="card" id="qf" novalidate>
     <fieldset class="fs"><legend><i>1</i>Course &amp; accommodation</legend>
       <label class="f">Campus<div class="pick" data-pick="campus">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === q.campus}">${c}</button>`).join('')}</div></label>
@@ -437,7 +441,7 @@ const countUp = (el, to) => { const t0 = performance.now(), from = 0, dur = 700;
 SCREENS.rooms = async () => {
   const r = RS || { start: nextMonday(), weeks: 8 };
   const staff = ROLE !== 'agent';
-  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates.', (staff ? `<button class="b" type="button" id="boardGo">▦ Comprehensive view</button>` : '') + (ACTS() ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '')) + `
+  paint(head('Room Check', staff ? 'Free beds at each campus for your dates.' : 'Free beds at each campus for your dates.', (staff ? `<button class="b" type="button" id="boardGo">▦ Comprehensive view</button>` : '') + (ACTS() ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '')) + `
   <form class="card rcf" id="rf"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start < B.today ? nextMonday() : r.start)}" min="${esc(B.today)}"></label>
     <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label>
     <div class="rcq"><span class="note">Quick:</span>${[0, 1, 2, 4].map(k => `<button type="button" class="chipb" data-q="${k}">${k ? '+' + k + ' wk' : 'Next Monday'}</button>`).join('')}</div>
@@ -657,7 +661,7 @@ SCREENS.students = async () => {
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   if (SF.country === null) SF.country = MYC().join(',');
   const ctry = [...new Set(AGS ? AGS.map(a => a.country).filter(Boolean) : [])].sort();
-  paint(head('Students', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', CANREG() ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
+  paint(head('Students', ROLE === 'agent' ? 'Everyone your agency registered.' : 'Every registration from every agency.', CANREG() ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="sq" placeholder="Search name or reg. no." value="${esc(SF.q)}"></label>
     <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare active'], ['finished', 'Finished']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
     <select id="scamp" aria-label="Campus">${opts([['', 'All campuses'], ...B.campuses.map(c => [c, c])], SF.campus)}</select>
@@ -888,7 +892,7 @@ SCREENS.invoices = async () => {
   const sum = k => S['s_' + k] || 0;
   const cnt = k => S[k ? 'n_' + k : 'n_all'] || 0;
   const staff = ROLE !== 'agent';
-  paint(head('Invoices', staff ? 'Issued automatically when a registration is approved. Mark them paid when the money arrives.' : 'BECI issues an invoice as soon as a registration is approved. Open one to print or save it as PDF.') + `
+  paint(head('Invoices', staff ? 'Made when a registration is approved. Mark them paid when the money arrives.' : 'Made when BECI approves a registration. Open one to print or save as PDF.') + `
   <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
     <div class="kpi" style="--c:#e8762c"><i>${ic('card', '')}</i><b>${usd(sum('unpaid'))}</b><span>Unpaid</span></div>
     <div class="kpi" style="--c:#c62828"><i>${ic('clock', '')}</i><b>${usd(sum('overdue'))}</b><span>Past due date</span></div>
@@ -916,19 +920,19 @@ SCREENS.invoices = async () => {
 /* ---------- Approvals (staff) ---------- */
 let APC = null;
 SCREENS.approvals = async () => {
-  const [{ list }, ag] = await Promise.all([api('students', { status: 'pending', limit: 500 }), api('agencies')]);
+  const [{ list }, ag] = await Promise.all([api('students', { status: 'pending', limit: 500, free: 1 }), ROLE === 'director' ? { list: [] } : api('agencies', { pending: 1 })]);
   if (APC === null) APC = MYC().length > 0;
   const mine = x => !APC || inMyC(x);
   const allPending = list.length; list.splice(0, list.length, ...list.filter(x => mine(x.country)));
   const pa = ROLE === 'director' ? [] : ag.list.filter(a => a.status === 'pending' && mine(a.country));
-  paint(head('Approvals', 'Approve a registration to confirm the student, hold the bed and issue the invoice. Reject to free the bed and tell the agency why.') + `
+  paint(head('Approvals', 'Registrations and new agencies waiting for BECI.') + `
   ${MYC().length ? `<div class="tool"><div class="seg" id="apc"><button type="button" data-v="1" aria-pressed="${APC}">My countries · ${esc(MYC().join(', '))}</button><button type="button" data-v="0" aria-pressed="${!APC}">All countries</button></div>${APC && allPending > list.length ? `<span class="note">${allPending - list.length} more in other countries</span>` : ''}</div>` : ''}
   <section class="card"><div class="ch"><h2>Registrations to review</h2><span class="note">${list.length} waiting</span></div><div id="aout">${list.length ? '<div class="sk"></div>' : '<p class="empty">Nothing waiting. All caught up ✓</p>'}</div></section>
   <section class="card" style="margin-top:18px"${ROLE === 'director' ? ' hidden' : ''}><div class="ch"><h2>New agency requests</h2><a href="#agencies">All agencies ›</a></div>
     ${pa.length ? pa.map(a => `<div class="nrow"><i>${ic('agencies', '')}</i><div style="flex:1"><b>${esc(a.name)}</b><small>${[a.country, a.contact, a.email].filter(Boolean).map(esc).join(' · ')}${a.phone ? ' · ' + esc(a.phone) : ''} · asked ${fds(a.created_at)}</small>
       <div class="acts"><button class="b p" type="button" data-ag="${a.id}" data-do="approve">Approve</button><button class="b d" type="button" data-ag="${a.id}" data-do="reject">Reject</button></div></div></div>`).join('') : '<p class="empty">No new requests.</p>'}</section>`);
   if (list.length) {
-    const rows = await Promise.all(list.map(s => api('student', { id: s.id }).then(r => r.s).catch(() => s)));
+    const rows = list;   // the list already has course, room and free beds
     $('#aout').innerHTML = `<div class="tw"><table class="t stack"><thead><tr><th>Student</th><th>Agency</th><th>Campus · room</th><th>Start</th><th>Beds</th><th></th></tr></thead><tbody>
       ${rows.map(s => `<tr class="rw" data-stu="${s.id}"><td><b>${esc(s.name)}</b><small>${esc(s.no)} · ${esc(s.course || '')}</small></td><td class="m2">${esc(s.agency)}</td><td class="m2">${camp(s.campus)} ${esc(s.room || '')}</td><td class="nw m2">${fds(s.start_date)} · ${s.weeks} wks</td><td class="mr">${s.free !== undefined ? bedPill(s.free) : ''}</td>
         <td class="nw m2">${!ME.campus || ME.campus === s.campus ? `<button class="b p" type="button" data-apr="${s.id}">Approve</button>` : `<span class="note">${esc(s.campus)} decides</span>`} <button class="b" type="button" data-stu-open="${s.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`;
@@ -949,7 +953,7 @@ SCREENS.agencies = async () => {
   if (AF.c === null) AF.c = MYC().join(',');
   const ctry = [...new Set(list.map(a => a.country).filter(Boolean))].sort();
   const cOk = a => !AF.c || AF.c.split(',').some(x => x.toLowerCase() === String(a.country || '').toLowerCase());
-  paint(head('Agencies', 'Partner agencies and their students. Agencies from EduCare are added with "Import from EduCare".', `<div class="acts"><button class="b" type="button" id="imp">${ic('up', '')}Import from EduCare</button><button class="b p" type="button" id="addAg">${ic('plus', '')}Add agency</button></div>`) + `
+  paint(head('Agencies', 'Partner agencies and their students.', `<div class="acts"><button class="b" type="button" id="imp">${ic('up', '')}Import from EduCare</button><button class="b p" type="button" id="addAg">${ic('plus', '')}Add agency</button></div>`) + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="aq" placeholder="Search agency or country" value="${esc(AF.q)}"></label>
     <select id="actry" aria-label="Country">${opts([['', 'All countries'], ...(MYC().length ? [[MYC().join(','), 'My countries · ' + MYC().join(', ')]] : []), ...ctry.map(c => [c, c])], AF.c)}</select>
     <div class="seg" id="aseg">${[['', 'All'], ['pending', 'New requests'], ['approved', 'Approved'], ['off', 'Turned off']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${AF.st === v}">${t}<em>${v ? list.filter(a => a.status === v).length : list.length}</em></button>`).join('')}</div></div>
@@ -1152,11 +1156,11 @@ SCREENS.setup = async () => {
 SCREENS.users = async () => {
   const d = await api('users');
   const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : r === 'president' || r === 'vp' ? 'exec' : 'pending'}">${esc({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
-  paint(head('Users & Roles', 'Eight kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
-  <section class="card racc"><div class="racch"><div><h2>Role access</h2><p class="note">Switch a page on or off for <b>every account of a role</b>. One account can still be limited with Manage ⋯ › Access.</p></div></div>
+  paint(head('Users & Roles', 'Accounts and what each one can open.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
+  <details class="card rolesbox racc"><summary><span class="gti">${ic('users', '')}</span><span><b>Role access</b><small>Which pages each kind of account can open · tap to change</small></span><i aria-hidden="true">›</i></summary><p class="note" style="margin:12px 18px 0">Switch a page on or off for <b>every account of a role</b>. One account can still be limited with Manage ⋯ › Access.</p>
     <div class="raccg">${Object.keys(d.roleCan).map(r => `<div class="racr" data-role="${r}"><div class="racrh">${role(r)}<button type="button" class="lnk" data-rreset="${r}">Default</button></div>
       ${d.roleCan[r].map(k => `<label class="racp"><span>${esc(d.pageNames[k] || k)}</span><span class="sw"><input type="checkbox" data-rp="${r}" value="${k}" ${(d.rolePages[r] || []).includes(k) ? 'checked' : ''}><i></i></span></label>`).join('')}</div>`).join('')}</div>
-    <p class="note" style="margin:10px 0 0">Super Admin always has everything. Changes work the next time those accounts open or refresh a page.</p></section>
+    <p class="note" style="margin:10px 18px 16px">Super Admin always has everything. Changes work the next time those accounts open or refresh a page.</p></details>
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="uq" placeholder="Search name, username or agency"></label>
     <div class="seg" id="useg">${[['', 'All'], ['staff', 'BECI staff'], ['agent', 'Agents'], ['student', 'Students']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${k === ''}">${t}<em>${d.list.filter(u => !k || (k === 'staff' ? !['agent', 'student'].includes(u.role) : u.role === k)).length}</em></button>`).join('')}</div></div>
   <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / campus / country</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
@@ -1480,7 +1484,7 @@ SCREENS.logs = async () => {
   const d = await api('logs', { ...LG, limit: 100 });
   const T = d.today || {};
   const groups = [['', 'All'], ['signin', 'Sign-ins'], ['security', 'Security'], ['students', 'Students'], ['money', 'Invoices & quotes'], ['rooms', 'Rooms'], ['accounts', 'Accounts'], ['agencies', 'Agencies'], ['setup', 'Setup']];
-  paint(head('Logs', 'Everything that happens in the system: who, what, when, from which IP address and device. Only you (Super Admin) can see this page.', '<button class="b" type="button" id="lgCsv">⬇ Download CSV</button>') + `
+  paint(head('Logs', 'Who did what and when, with IP address and device. Only you can see this.', '<button class="b" type="button" id="lgCsv">⬇ Download CSV</button>') + `
     <div class="kpis lgk" style="grid-template-columns:repeat(4,minmax(0,1fr))">
       <div class="kpi" style="--c:#1f6fd6"><i>${ic('logs', '')}</i><b>${(T.n || 0).toLocaleString()}</b><span>Actions today</span></div>
       <div class="kpi" style="--c:#00873F"><i>${ic('users', '')}</i><b>${(T.logins || 0).toLocaleString()}</b><span>Sign-ins today</span></div>
@@ -1641,6 +1645,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
+  { v: '1.6', k: 'better', t: 'Cleaner and faster', p: 'Shorter page titles and descriptions, no repeated buttons on the Dashboard, “Arriving soon” instead of a second list, every registration gets its number (C-2026-…) at once, and Approvals opens in one step.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right. He greets you with what needs you today, shows questions for your account, opens pages for you (“open invoices”), and answers: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Smart Mabi (optional)', p: 'Rooms & Prices › Smart Mabi: add a free Groq key or a Claude key, and Mabi answers any other question too – only from the system’s data, with daily limits.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Role access', p: 'Users & Roles › Role access: switch a page on or off for every account of a role at once – for example Registration for all Campus Directors.', ok: ROLE === 'super' },
@@ -1685,7 +1690,7 @@ SCREENS.guide = async () => {
   try { localStorage.setItem('bp_wn', WN_VER); } catch (e) {} $('.snav a[data-n=guide] .cnt')?.setAttribute('hidden', '');
   const T = TUTS(), N = NEWS(), { can, cant } = canList();
   if (!T.find(x => x.id === G_SEL)) G_SEL = T[0]?.id;
-  paint(head('Guide', 'How to use the BECI Integrated System, what is new, and what your account can do.') + `
+  paint(head('Guide', 'How to use the system, what is new, and what your account can do.') + `
     <div class="tool"><div class="seg" id="gtab">${[['tut', '📘 Tutorials'], ['new', '✨ What\'s new'], ['access', '🔑 My access']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${G_TAB === k}">${t}${k === 'new' ? `<em>${N.length}</em>` : ''}</button>`).join('')}</div></div>
     <div id="gout"></div>`);
   const strip = h => h.replace(/<[^>]+>/g, '');

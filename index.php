@@ -72,7 +72,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
   eye.addEventListener('click',function(){ var on=pw.type==='password'; pw.type=on?'text':'password'; eye.classList.toggle('on',on); eye.setAttribute('aria-pressed',on?'true':'false'); eye.setAttribute('aria-label',on?'Hide password':'Show password'); pw.focus(); });
   $('lf').addEventListener('submit',function(e){ e.preventDefault(); if(go.disabled||go.classList.contains('busy')) return; go.classList.add('busy'); go.disabled=true; m.textContent=''; c.classList.remove('bad');
     var fail=function(t){ go.classList.remove('busy'); go.disabled=false; m.textContent=t; void c.offsetWidth; c.classList.add('bad'); pw.select(); };
-    post('login',{username:em.value.trim(),password:pw.value,remember:document.getElementById('rm').checked?1:0}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },380); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
+    post('login',{username:em.value.trim(),password:pw.value,remember:document.getElementById('rm').checked?1:0}).then(function(d){ if(d.ok){ c.classList.add('ok'); setTimeout(function(){ location.reload(); },180); } else fail(d.err||'Something went wrong.'); }).catch(function(){ fail('No connection. Please try again.'); }); });
   var flip=function(up){ $('inBox').hidden=up; $('upBox').hidden=!up; c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip'); (up?$('uf').agency:em).focus(); };
   $('toUp').addEventListener('click',function(){flip(true)}); $('toIn').addEventListener('click',function(){flip(false)});
   $('uf').addEventListener('submit',function(e){ e.preventDefault(); var f=e.target, b=$('upGo'); b.disabled=true; $('um').textContent='';
@@ -84,7 +84,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <?php else: ?>
 <div class="shell">
 <aside class="side" id="side" aria-label="Menu">
-  <div class="sbrand"><img class="lgd" src="assets/logo-white.webp" alt="Beci" width="420" height="310"><img class="lgl" src="assets/logo-black.webp" alt="Beci" width="420" height="310"><b>Integrated System</b><small></small></div>
+  <div class="sbrand"><img class="lgd" src="assets/logo-white.webp" alt="Beci" width="420" height="310" loading="lazy"><img class="lgl" src="assets/logo-black.webp" alt="Beci" width="420" height="310" loading="lazy"><b>Integrated System</b><small></small></div>
   <nav class="snav" id="nav" aria-label="Sections"></nav>
   <svg class="mtn" viewBox="0 0 260 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
 <linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6286"/><stop offset="1" stop-color="#163d5e"/></linearGradient>

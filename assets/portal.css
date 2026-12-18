@@ -1351,3 +1351,6 @@ html.lt .mtn{opacity:.55}
 .mbchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;mask-image:linear-gradient(90deg,#000 90%,transparent)}
 .mbchips::-webkit-scrollbar{display:none}.mbchips .chipb{flex:none;white-space:nowrap}
 @media (max-width:600px){.mbch{max-height:calc(100dvh - 300px)}}
+/* desktop: the sidebar already shows the logo and name */
+@media (min-width:1025px){.top .ttl,.top .beta{display:none}}
+.rolesbox.racc>p,.rolesbox.racc>.raccg{margin-left:18px;margin-right:18px}.rolesbox.racc>p:last-child{margin-bottom:16px}

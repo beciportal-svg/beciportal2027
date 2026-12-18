@@ -487,6 +487,7 @@ case 'register':
             [$aid, $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), $eid, 'pending']);
         foreach ($files as [$k, $label]) foreach (all('SELECT id, stored FROM documents WHERE student_id = ? AND kind = ?', [$eid, $label]) as $d) { @unlink(UPLOADS . '/' . basename($d['stored'])); q('DELETE FROM documents WHERE id = ?', [$d['id']]); }
     } else {
+        $no = next_no('C');   // every registration gets its number at once (C-2026-…)
         q('INSERT INTO students (no, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$no, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name'), str('emer_contact'), str('notes', 1000), 'pending', now()]);
     $sid = (int)db()->lastInsertId();
@@ -495,7 +496,7 @@ case 'register':
             q('UPDATE students SET plan = ?, part = 1 WHERE id = ?', [$plan, $sid]);
             foreach ($legs as $k => $L)
                 q('INSERT INTO students (no, plan, part, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                    [null, $plan, $k + 2, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $L['campus'], $L['course'], $L['room'], $f['meal'], $L['start'], $L['weeks'], end_date($L['start'], $L['weeks']), str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), 'pending', now()]);
+                    [next_no('C'), $plan, $k + 2, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $L['campus'], $L['course'], $L['room'], $f['meal'], $L['start'], $L['weeks'], end_date($L['start'], $L['weeks']), str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), 'pending', now()]);
         }
     }
     foreach ($files as [$k, $label, $u, $mime, $ext]) {
@@ -515,7 +516,7 @@ case 'register':
 case 'students':
     $m = need();
     [$w, $p] = scope($m);
-    $sql = "SELECT s.id, s.no, s.plan, s.part, (SELECT COUNT(*) FROM students x WHERE x.plan = s.plan) AS parts, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, a.country, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
+    $sql = "SELECT s.id, s.no, s.room_type_id, s.plan, s.part, (SELECT COUNT(*) FROM students x WHERE x.plan = s.plan) AS parts, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, a.country, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
     if (is_staff() && ($cs = array_values(array_filter(array_map('trim', explode(',', str('country', 300))))))) { $sql .= ' AND LOWER(a.country) IN (' . implode(',', array_fill(0, count($cs), '?')) . ')'; foreach ($cs as $c) $p[] = mb_strtolower($c); }
     if (($t = str('q')) !== '') { $sql .= ' AND (s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($p, "%$t%", "%$t%", "%$t%"); }
     if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
@@ -527,6 +528,8 @@ case 'students':
     $lim = max(1, min(500, int_('limit') ?: 100)); $off = max(0, int_('offset'));
     $total = (int)val('SELECT COUNT(*) FROM (' . $sql . ') x', $p);
     $list = all($sql . $order . " LIMIT $lim OFFSET $off", $p);
+    if (!empty($IN['free'])) foreach ($list as &$x) if ($x['status'] === 'pending') { $x['free'] = free_beds($x['campus'], (int)$x['room_type_id'], $x['start_date'], (int)$x['weeks'], (int)$x['id']); }
+    unset($x);
     out(['list' => $list, 'total' => $total, 'more' => $off + count($list) < $total, 'next' => $off + count($list)]);
 
 case 'student':
@@ -650,7 +653,7 @@ case 'agencies':
     $list = all("SELECT a.*, COALESCE(sc.n, 0) AS students, COALESCE(sc.p, 0) AS pending, COALESCE(uc.n, 0) AS users, uc.contact FROM agencies a
         LEFT JOIN (SELECT agency_id, COUNT(*) AS n, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS p FROM students GROUP BY agency_id) sc ON sc.agency_id = a.id
         LEFT JOIN (SELECT agency_id, COUNT(*) AS n, MIN(name) AS contact FROM users WHERE agency_id IS NOT NULL GROUP BY agency_id) uc ON uc.agency_id = a.id
-        ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name");
+        " . (!empty($IN['pending']) ? "WHERE a.status = 'pending' " : '') . "ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.name");
     out(['list' => $list]);
 
 case 'agency_decide':
