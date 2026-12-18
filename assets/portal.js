@@ -1,6 +1,6 @@
 /* beciportal – the app. It asks api.php for data and draws each screen.
    Screens: Home · Quotation · Room availability · Register student · Students · Invoices
-            (staff) Approvals · Agencies · (Super Admin) Admin setup · Users & roles */
+            (staff) Approvals · Agencies · (Super Admin) Rooms & Prices · Users & roles */
 (() => {
 'use strict';
 const CSRF = document.querySelector('meta[name=csrf]').content;
@@ -105,7 +105,7 @@ const P = { logs: '<path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { board: 'Comprehensive view', logs: 'Logs', profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const NAMES = { board: 'Comprehensive view', logs: 'Logs', profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Students', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Rooms & Prices', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
@@ -286,10 +286,10 @@ SCREENS.home = async () => {
   const d = await api('home'), s = d.stats, bs = d.byStatus;
   const who = ROLE === 'agent' ? ME.agency : ME.name.split(' ')[0];
   const qa = ROLE === 'agent'
-    ? [['quote', 'Get a Quotation', 'Tuition & fees', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#7b4fd6'], ['register', 'Student Registration', 'Register a student', '#00873F'], ['students', 'Student List', 'All my students', '#e8762c'], ['invoices', 'Invoices', 'View & print', '#c2410c']]
-    : ROLE === 'marketing' ? [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Student List', 'All campuses', '#00873F'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#e8762c'], ['invoices', 'Invoices', 'Overview', '#1f6fd6']]
-    : ROLE === 'director' ? [['approvals', 'Approvals', `${s.pending} waiting`, '#e8762c'], ['students', 'Student List', 'All campuses', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#7b4fd6']]
-    : [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Student List', 'All agencies', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490']].concat(ROLE === 'super' ? [['setup', 'Admin Setup', 'Prices & rooms', '#475569']] : []);
+    ? [['quote', 'Get a Quotation', 'Tuition & fees', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#7b4fd6'], ['register', 'Student Registration', 'Register a student', '#00873F'], ['students', 'Students', 'All my students', '#e8762c'], ['invoices', 'Invoices', 'View & print', '#c2410c']]
+    : ROLE === 'marketing' ? [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Students', 'All campuses', '#00873F'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#e8762c'], ['invoices', 'Invoices', 'Overview', '#1f6fd6']]
+    : ROLE === 'director' ? [['approvals', 'Approvals', `${s.pending} waiting`, '#e8762c'], ['students', 'Students', 'All campuses', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490'], ['quote', 'Quotation', 'Prices', '#7b4fd6']]
+    : [['approvals', 'Approvals', `${s.pending + s.agenciesPending} waiting`, '#e8762c'], ['students', 'Students', 'All agencies', '#00873F'], ['invoices', 'Invoices', 'Payments', '#1f6fd6'], ['agencies', 'Agencies', 'Partners', '#7b4fd6'], ['rooms', 'Room Check', 'Open beds', '#0e7490']].concat(ROLE === 'super' ? [['setup', 'Rooms & Prices', 'Prices & rooms', '#475569']] : []);
   const parts = [['confirmed', 'Confirmed', '#00873F'], ['pending', 'Pending approval', '#f0a030'], ['enrolled', 'From EduCare', '#3d8bfd'], ['rejected', 'Rejected', '#e5484d']];
   const tot = parts.reduce((a, [k]) => a + (bs[k] || 0), 0);
   let acc = 0; const stops = tot ? parts.map(([k, , c]) => { const from = acc; acc += (bs[k] || 0) / tot * 360; return `${c} ${from}deg ${acc}deg`; }).join(',') : 'var(--chip) 0 360deg';
@@ -306,7 +306,7 @@ SCREENS.home = async () => {
       <section class="card"><div class="ch"><h2>To-Do &amp; Alerts${tn ? `<span class="cntb">${tn}</span>` : ''}</h2></div>${todoList(T)}</section>
     </div>
     <div class="dg2">
-      <section class="card"><div class="ch"><h2>Registered Students</h2><a href="#students">Student List ›</a></div>${studentTable(d.list, true)}</section>
+      <section class="card"><div class="ch"><h2>Registered Students</h2><a href="#students">Students ›</a></div>${studentTable(d.list, true)}</section>
       <section class="card"><h2>Key Schedule</h2><div id="calBox"></div></section>
     </div>`);
   calendar(B.today.slice(0, 7), B.today);
@@ -343,7 +343,7 @@ function studentTable(list, compact) {
 let QS = null;
 SCREENS.quote = async () => {
   const q = QS || { campus: 'City', course: B.courses[0]?.id, room: firstRoom('City'), start: nextMonday(), weeks: 8, students: 1 };
-  const roomPicks = (c, sel) => roomsOf(c).map(r => `<button type="button" data-v="${r.id}" aria-pressed="${String(r.id) === String(sel)}">${esc(rname(r))}<br><small style="font-weight:600">${r.cap} pax${+r.wk ? ' · ' + usd(r.wk) + '/wk' : ''}</small></button>`).join('') || '<p class="note">No room types for this campus yet (Admin setup).</p>';
+  const roomPicks = (c, sel) => roomsOf(c).map(r => `<button type="button" data-v="${r.id}" aria-pressed="${String(r.id) === String(sel)}">${esc(rname(r))}<br><small style="font-weight:600">${r.cap} pax${+r.wk ? ' · ' + usd(r.wk) + '/wk' : ''}</small></button>`).join('') || '<p class="note">No room types for this campus yet (Rooms & Prices).</p>';
   const ql = await api('quotes');
   paint(head('Quotation Request', 'Pick a campus, course and room. The price updates as you choose.') + `
   <div class="g2"><form class="card" id="qf" novalidate>
@@ -657,7 +657,7 @@ SCREENS.students = async () => {
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   if (SF.country === null) SF.country = MYC().join(',');
   const ctry = [...new Set(AGS ? AGS.map(a => a.country).filter(Boolean) : [])].sort();
-  paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', CANREG() ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
+  paint(head('Students', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', CANREG() ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="sq" placeholder="Search name or reg. no." value="${esc(SF.q)}"></label>
     <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare active'], ['finished', 'Finished']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
     <select id="scamp" aria-label="Campus">${opts([['', 'All campuses'], ...B.campuses.map(c => [c, c])], SF.campus)}</select>
@@ -791,7 +791,7 @@ SCREENS.board = async () => {
       <div class="tyh"><b>Rooms <em id="tyCnt"></em></b><span class="tyq"><button type="button" class="lnk" data-allg="M">all ♂</button> · <button type="button" class="lnk" data-allg="F">all ♀</button> · <button type="button" class="lnk" data-allg="">all anyone</button></span></div>
       <div class="lbgrid">${t.rooms.map(r => row(named ? r.no : '', r.g, r.no)).join('')}</div>
       <button type="button" class="b" id="lbAdd" style="margin-top:10px">＋ Add a room</button>
-      <p class="note">Type the number on each door. Tap ♂ / ♀ / All to set who can stay. A shared room never has male and female students at the same time. Students keep their room when you rename it.${isNew ? ' Set the price in Admin setup.' : ''}</p>`,
+      <p class="note">Type the number on each door. Tap ♂ / ♀ / All to set who can stay. A shared room never has male and female students at the same time. Students keep their room when you rename it.${isNew ? ' Set the price in Rooms & Prices.' : ''}</p>`,
       `${isNew ? '' : '<button class="b danger" type="button" id="tyDel">Remove room type</button>'}<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="lbSave">Save</button>`);
     $('#tyDel', el)?.addEventListener('click', async () => { if (!confirmTwice($('#tyDel', el), 'Tap again to remove')) return;
       try { toast((await api('setup_remove', { kind: 'room', id: t.id })).msg); closeSheet(); BD.type = 0; load(); } catch (er) { toast(er.message, 'err'); } });
@@ -999,7 +999,7 @@ function confirmSheet(title, text, yes = 'Yes, continue') {
     $('#cNo', el).onclick = () => { closeSheet(); res(false); }; $('#cYes', el).onclick = () => { closeSheet(); res(true); }; });
 }
 
-/* ---------- Admin setup (Super Admin) – everything saves by itself ---------- */
+/* ---------- Rooms & Prices (Super Admin) – everything saves by itself ---------- */
 let SET_TAB = 'prices', SET_CAMP = 'EOP', SET_DIR_DONE = false;
 SCREENS.setup = async () => {
   const d = await api('setup');
@@ -1008,7 +1008,7 @@ SCREENS.setup = async () => {
   if (!tabs.some(t => t[0] === SET_TAB)) SET_TAB = 'prices';
   if (PM && SET_TAB === 'educare') SET_TAB = 'rooms';
   if (ROLE === 'director' && ME.campus && !SET_DIR_DONE) { SET_CAMP = ME.campus; SET_DIR_DONE = true; }
-  paint(head('Admin Setup', PM ? (['sales', 'director', 'marketing'].includes(ROLE) ? `Rooms${ROLE === 'director' ? ' at ' + (ME.campus || 'your') + ' Campus' : ''} and prices for quotations, Room Check and new invoices. Changes save by themselves.` : 'Set the prices used for quotations and new invoices. Changes save by themselves. Rooms, bank details and accounts are changed by the Super Admin.') : 'Rooms, courses and prices for quotations, Room Check and new invoices. Changes save by themselves.', '<span class="saved" id="saveSt">All changes saved ✓</span>') + `
+  paint(head('Rooms & Prices', PM ? (['sales', 'director', 'marketing'].includes(ROLE) ? `Rooms${ROLE === 'director' ? ' at ' + (ME.campus || 'your') + ' Campus' : ''} and prices for quotations, Room Check and new invoices. Changes save by themselves.` : 'Set the prices used for quotations and new invoices. Changes save by themselves. Rooms, bank details and accounts are changed by the Super Admin.') : 'Rooms, courses and prices for quotations, Room Check and new invoices. Changes save by themselves.', '<span class="saved" id="saveSt">All changes saved ✓</span>') + `
     <div class="tool"><div class="seg" id="stab">${tabs.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${SET_TAB === k}">${esc(t)}</button>`).join('')}</div></div>
     <div id="spane"></div>`);
   /* ---- saving: one item at a time, half a second after the last change ---- */
@@ -1203,7 +1203,7 @@ SCREENS.users = async () => {
       return; }
     const cb = e.target.closest('[data-ctry]');
     if (cb) { const u = d.list.find(x => x.id == cb.dataset.ctry); if (!u) return;
-      const el = sheet('Countries for ' + u.name, `<p style="margin:0">Their Student List, Agencies and Approvals open with these countries. They can still switch to all countries. Leave it empty for all countries.</p>
+      const el = sheet('Countries for ' + u.name, `<p style="margin:0">Their Students, Agencies and Approvals open with these countries. They can still switch to all countries. Leave it empty for all countries.</p>
         <label class="f" style="margin-top:12px">Countries<input type="text" id="ctIn" list="ctryL2" value="${esc(u.country || '')}" placeholder="e.g. Korea, Japan" autocomplete="off"></label><datalist id="ctryL2">${(d.countries || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
         <div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${(d.countries || []).map(c => `<button type="button" class="chipb" data-addc="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`,
         '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="ctGo">Save</button>');
@@ -1313,7 +1313,7 @@ function canList() {
     vp: ['See every campus: students, agencies, rooms, quotations and invoices', 'Approve or reject registrations and new agencies', 'Hold rooms for 24 hours', 'Mark invoices paid', 'Set course and room prices and the registration fee'],
     sales: ['Set course and room prices and the registration fee', 'Approve or reject new agencies', 'Approve registrations (this issues the invoice) or reject them with a reason', 'See every agency\'s students', 'Mark invoices paid', 'Import agencies and students from EduCare'],
     student: ['See your class schedule, teachers, rooms and books', 'See your attendance this week and since you started', 'See your English level', 'Open your reports, exams and certificates'],
-    marketing: ['Approve or reject registrations and new agencies', 'See every campus\'s students and agencies', 'Set prices in Admin Setup', 'Check open rooms at EOP, City and Sparta', 'Make quotations (PDF or email)', 'Follow invoices'],
+    marketing: ['Approve or reject registrations and new agencies', 'See every campus\'s students and agencies', 'Set prices in Rooms & Prices', 'Check open rooms at EOP, City and Sparta', 'Make quotations (PDF or email)', 'Follow invoices'],
     director: ['See every campus: students, agencies, rooms and invoices', 'Set course prices and your campus\'s room prices', 'Approve registrations for ' + (ME.campus || 'your') + ' Campus', 'Register students for your campus', 'Hold rooms for 24 hours at your campus', 'Follow and mark invoices paid for your campus', 'Make quotations (PDF or email)'],
     super: ['Everything a Sales manager can do', 'Set course prices, room prices, registration fee and bank details', 'Set how many rooms each campus has', 'Add accounts, give new passwords, turn accounts off'] }[ROLE];
   const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], president: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], vp: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
@@ -1404,7 +1404,7 @@ const LOGT = {
   user_add: ['Added an account', 'ok', 'accounts'], user_reset: ['New password for someone', 'warn', 'accounts'], user_toggle: ['Turned an account on/off', 'warn', 'accounts'], user_delete: ['Deleted an account', 'bad', 'accounts'],
   user_pages: ['Changed page access', 'info', 'accounts'], user_country: ['Changed countries', 'info', 'accounts'],
   agency_approved: ['Approved an agency', 'ok', 'agencies'], agency_rejected: ['Rejected an agency', 'bad', 'agencies'], agency_off: ['Turned an agency off', 'warn', 'agencies'], agency_save: ['Saved an agency', 'info', 'agencies'],
-  import: ['Imported from EduCare', 'info', 'agencies'], educare: ['Changed EduCare link', 'warn', 'setup'], setup: ['Changed Admin Setup', 'info', 'setup'], price: ['Changed a price', 'info', 'setup'], demo: ['Demo data', 'off', 'setup'], logs_export: ['Downloaded the logs', 'info', 'security'],
+  import: ['Imported from EduCare', 'info', 'agencies'], educare: ['Changed EduCare link', 'warn', 'setup'], setup: ['Changed Rooms & Prices', 'info', 'setup'], price: ['Changed a price', 'info', 'setup'], demo: ['Demo data', 'off', 'setup'], logs_export: ['Downloaded the logs', 'info', 'security'],
 };
 const LG = { group: '', when: '7d', q: '', ip: '', user: 0 };
 SCREENS.logs = async () => {
@@ -1508,16 +1508,16 @@ const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
 const TUTS = () => [
-  { id: 'rooms-add', t: 'Add rooms to a campus', sub: 'Admin Setup · Super Admin', ok: ROLE === 'super', go: 'setup', spot: '#addRoom', ic: 'rooms', steps: [
-    ['Open Admin Setup', 'In the menu, tap <b>Admin Setup</b>. The <b>Rooms</b> tab opens first.'],
+  { id: 'rooms-add', t: 'Add rooms to a campus', sub: 'Rooms & Prices · Super Admin', ok: ROLE === 'super', go: 'setup', spot: '#addRoom', ic: 'rooms', steps: [
+    ['Open Rooms & Prices', 'In the menu, tap <b>Rooms & Prices</b>. The <b>Rooms</b> tab opens first.'],
     ['Choose the campus', 'Tap <b>EOP</b>, <b>City</b> or <b>Sparta</b>. Each campus has its colour: EOP green, Sparta maroon, City navy.'],
     ['Add a room type', 'Scroll down and tap <b>＋ Add room type</b>. A new card appears. Type its name, for example <i>Twin</i> or <i>Studio Single</i>.'],
     ['Group it in a building', 'At the bottom of the card, write the building (for example <i>EOP Mansion</i>). Cards with the same building are shown together.'],
     ['Set rooms, beds and price', 'Use <b>−</b> and <b>+</b> for <b>Rooms</b> (how many rooms of this type) and <b>Beds per room</b>. Type the <b>Price / week</b> in USD.'],
     ['It saves by itself', 'Wait for <b>All changes saved ✓</b> at the top. No save button needed.'],
     ['Check it', 'Open <b>Room Check</b>: the new beds show as free. To hide a room type, switch it <b>Off</b>. Use <b>Remove</b> only if nobody used it yet.']] },
-  { id: 'prices', t: 'Change prices', sub: 'Admin Setup', ok: has('setup'), go: 'setup', spot: '[data-f=wk]', ic: 'setup', steps: [
-    ['Open Admin Setup', 'Tap <b>Admin Setup</b> in the menu.'],
+  { id: 'prices', t: 'Change prices', sub: 'Rooms & Prices', ok: has('setup'), go: 'setup', spot: '[data-f=wk]', ic: 'setup', steps: [
+    ['Open Rooms & Prices', 'Tap <b>Rooms & Prices</b> in the menu.'],
     ['Room prices', 'On <b>Rooms</b>' + (ROLE === 'super' ? '' : ' (<b>Room prices</b>)') + ', pick the campus and type the new <b>Price / week</b>.' + (ROLE === 'director' ? ' You can change ' + esc(ME.campus || 'your') + ' Campus only.' : '')],
     ['Course prices', 'Open <b>Courses</b> and type the price per week next to each course.'],
     ['Registration fee', 'Open the fee tab and type the one-time registration fee.'],
@@ -1575,7 +1575,7 @@ const APP_VER = RELEASES[0].v;
 const NEWS = () => [
   { v: '1.6', k: 'new', t: 'Role access', p: 'Users & Roles › Role access: switch a page on or off for every account of a role at once – for example Registration for all Campus Directors.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Quotations over more campuses', p: 'In Quotation, tap “Add another campus after this” – like in Registration. The PDF and email show every part with the registration fee once, and “Register” takes all campuses along.', ok: has('quote') },
-  { v: '1.6', k: 'new', t: 'All prices on one page', p: 'Admin setup › Prices: registration fee, every course and every room of each campus. Type a price and it saves by itself.', ok: (['sales', 'director', 'marketing', 'super'].includes(ROLE) || EXEC()) && has('setup') },
+  { v: '1.6', k: 'new', t: 'All prices on one page', p: 'Rooms & Prices › Prices: registration fee, every course and every room of each campus. Type a price and it saves by itself.', ok: (['sales', 'director', 'marketing', 'super'].includes(ROLE) || EXEC()) && has('setup') },
   { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Set up rooms yourself', p: 'Tap “Edit rooms” on a room type in the comprehensive view: change its name and beds, type the room numbers, mark rooms ♂ / ♀, and add or remove rooms. New room types are under ⋯ More. Directors do this for their own campus.', ok: ['super', 'sales', 'director', 'marketing'].includes(ROLE) },
   { v: '1.6', k: 'better', t: 'Simpler comprehensive view', p: 'One ⋯ More button (download, weeks, new room type). Tap a room type chip to see only those rooms. Tap the dates to go back to this week.', ok: ROLE !== 'agent' && ROLE !== 'student' },
@@ -1596,8 +1596,8 @@ const NEWS = () => [
   { v: '1.2', k: 'new', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
   { v: '1.2', k: 'better', t: 'Cleaner pages', p: 'Simple titles, smoother tabs and small animations when you tap.', ok: true },
   { v: '1.2', k: 'new', t: 'Quotation as PDF or email', p: 'Save a quotation as PDF or send it by email with one tap.', ok: has('quote') },
-  { v: '1.1', k: 'new', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'Course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'Room and course prices and the registration fee.', ok: (['sales', 'director', 'marketing'].includes(ROLE) || EXEC()) && has('setup') },
-  { v: '1.1', k: 'better', t: 'Your countries first', p: 'Student List, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
+  { v: '1.1', k: 'new', t: 'Set prices in Rooms & Prices', p: ROLE === 'director' ? 'Course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'Room and course prices and the registration fee.', ok: (['sales', 'director', 'marketing'].includes(ROLE) || EXEC()) && has('setup') },
+  { v: '1.1', k: 'better', t: 'Your countries first', p: 'Students, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
   { v: '1.1', k: 'new', t: 'Approvals for Marketing', p: 'Approve or reject registrations and new agencies.', ok: ROLE === 'marketing' && has('approvals') },
   { v: '1.1', k: 'new', t: 'You see every campus', p: 'Students, agencies, rooms and invoices of all campuses. You act for ' + (ME.campus || 'your') + ' Campus.', ok: ROLE === 'director' },
   { v: '1.1', k: 'new', t: 'President and Vice President accounts', p: 'Add them in Users & Roles. They see every campus and can approve, hold rooms, mark invoices paid and set prices.', ok: ROLE === 'super' },

@@ -314,7 +314,7 @@ function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): vo
     if (!$has) $pdo->exec("ALTER TABLE $t ADD COLUMN $c $type");
 }
 /* Pages each role can have. The Super Admin can switch pages off (or back on) for one account; Dashboard is always on. */
-const PAGES = ['logs' => 'Logs', 'approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
+const PAGES = ['logs' => 'Logs', 'approvals' => 'Approvals', 'students' => 'Students', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Rooms & Prices', 'users' => 'Users & Roles'];
 const ROLE_PAGES = [
     'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users', 'logs'],
     'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
@@ -406,7 +406,7 @@ function educare_student(string $id, bool $fresh = false): ?array {
 }
 
 function educare_sync(): array {
-    if (!educare_on()) return ['err' => 'Connect EduCare first (Admin Setup → EduCare link).'];
+    if (!educare_on()) return ['err' => 'Connect EduCare first (Rooms & Prices → EduCare link).'];
     $d = educare('GET', 'agencies?students=active');
     if (!$d || !isset($d['agencies']) || !is_array($d['agencies'])) return ['err' => 'EduCare did not send the agency list.'];
     $newA = 0; $newS = 0; $act = 0; $seen = [];
@@ -461,7 +461,7 @@ function make_invoice(int $sid): int {
 }
 
 /* ---------- comprehensive room view: which real room each student sleeps in ----------
-   A room type has N rooms. Their numbers come from Admin setup ("202, 203, 204 …"); without numbers they are Room 1, Room 2 …
+   A room type has N rooms. Their numbers come from Rooms & Prices ("202, 203, 204 …"); without numbers they are Room 1, Room 2 …
    Every student gets a room once (saved in students.bed), so the board stays the same week after week.
    Shared rooms at EOP/Sparta never get two students of the same nationality at the same time. */
 function room_labels(array $rt): array {

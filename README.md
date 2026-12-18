@@ -15,10 +15,10 @@ One web system for **BECI International Academy** (Baguio City, Philippines) and
 | **Room Check** | Free beds at EOP, City and Sparta; hold beds for 24 hours |
 | **Registration** | Register a student with passport and documents; edit it while it is pending |
 | **Approvals** | Approve or reject registrations and new agencies |
-| **Student List** | Every student, filtered by status, campus, country and agency |
+| **Students** | Every student, filtered by status, campus, country and agency |
 | **Invoices** | Made automatically when a registration is approved; print or PDF, mark paid |
 | **Agencies** | Partner agencies, import from EduCare |
-| **Admin Setup** | Rooms, courses, prices, registration fee, bank details, EduCare link |
+| **Rooms & Prices** | Rooms, courses, prices, registration fee, bank details, EduCare link |
 | **Users & Roles** | Accounts, temporary passwords, page access per account, photos |
 | **Guide** | Tutorials with "Show me", what's new, and what each account can do |
 | **My Profile** | Own photo, name, email, username and password |
@@ -69,7 +69,7 @@ See **[SETUP.md](SETUP.md)**. In short:
 
 The database is updated by itself when a new version is deployed (no reinstall).
 
-**Testing:** Admin Setup → Rooms → 🧪 **Demo data** fills agencies, students, invoices, quotations, holds and one test account per role (password `demo1234`). **Remove demo data** deletes only those records.
+**Testing:** Rooms & Prices → Rooms → 🧪 **Demo data** fills agencies, students, invoices, quotations, holds and one test account per role (password `demo1234`). **Remove demo data** deletes only those records.
 
 ## Speed with lots of data
 

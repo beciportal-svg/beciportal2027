@@ -600,7 +600,7 @@ case 'decide':   // approve or reject a registration
     $parts = !empty($s['plan']) ? all("SELECT * FROM students WHERE plan = ? AND status = 'pending' ORDER BY part", [$s['plan']]) : [$s];
     $pn = count($parts) > 1 ? ' (study plan, ' . count($parts) . ' parts)' : '';
     if (str('do') === 'approve') {
-        foreach ($parts as $x) if (free_beds($x['campus'], (int)$x['room_type_id'], $x['start_date'], (int)$x['weeks'], (int)$x['id']) < 1) fail("There are not enough beds at {$x['campus']} Campus for {$x['start_date']}. Add rooms in Admin setup or reject.");
+        foreach ($parts as $x) if (free_beds($x['campus'], (int)$x['room_type_id'], $x['start_date'], (int)$x['weeks'], (int)$x['id']) < 1) fail("There are not enough beds at {$x['campus']} Campus for {$x['start_date']}. Add rooms in Rooms & Prices or reject.");
         db()->beginTransaction();
         foreach ($parts as $x) q("UPDATE students SET status = 'confirmed', decided_by = ?, decided_at = ? WHERE id = ?", [$m['id'], now(), $x['id']]);
         $iid = make_invoice((int)$parts[0]['id']);
@@ -737,7 +737,7 @@ case 'educare_test':
     if (!$r || empty($r['ok'])) fail($st === 401 || $st === 403 ? 'EduCare said the key is wrong.' : 'EduCare did not answer (code ' . $st . '). Check the link.');
     out(['msg' => 'Connected to EduCare ✓' . (!empty($r['name']) ? ' (' . $r['name'] . ')' : '')]);
 
-/* ---------------- admin setup (Super Admin) ---------------- */
+/* ---------------- Rooms & Prices (Super Admin) ---------------- */
 case 'setup':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');
     if ($m['role'] !== 'super') out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => '', 'educare' => null]);
@@ -745,7 +745,7 @@ case 'setup':
          'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''), 'demo' => demo_on(), 'ages' => (object)age_rules(), 'mix' => mix_campuses(),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
-/* Admin Setup saves one thing at a time (automatic saving in the app) */
+/* Rooms & Prices saves one thing at a time (automatic saving in the app) */
 case 'setup_item':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');
     $id = int_('id'); $kind = str('kind');
