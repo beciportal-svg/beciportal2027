@@ -160,7 +160,7 @@ async function start() {
 function buildNav() {
   const items = MENU[ROLE];
   $('#nav').innerHTML = items.map(k => `<a href="#${k}" data-n="${k}">${ic(k)}<span>${esc(NAMES[k])}</span><em class="cnt" data-c="${k}" hidden></em></a>`).join('');
-  { const sb = $('.sbrand small'); if (sb && !sb.querySelector('.verp')) sb.insertAdjacentHTML('beforeend', ` <button type="button" class="verp" title="What's new">v${APP_VER}</button>`); sb?.querySelector('.verp')?.addEventListener('click', () => { G_TAB = 'new'; navTo('guide'); }); }
+  { const sb = $('.sbrand small'); if (sb && !sb.querySelector('.verp')) sb.insertAdjacentHTML('beforeend', `<button type="button" class="verp" title="What's new">v${APP_VER}</button>`); sb?.querySelector('.verp')?.addEventListener('click', () => { G_TAB = 'new'; navTo('guide'); }); }
   try { if (localStorage.getItem('bp_wn') !== WN_VER) { const g = $('.snav a[data-n=guide] .cnt'); if (g) { g.textContent = 'New'; g.hidden = false; g.classList.add('newb'); } } } catch (e) {}
   const short = { home: 'Home', students: 'Students', rooms: 'Rooms', register: 'Register', schedule: 'Schedule', level: 'Level' };
   $('#tabbar').innerHTML = TABS[ROLE].map(k => `<button type="button" data-go="${k}">${ic(k, '')}<span>${esc(short[k] || NAMES[k])}</span><em class="tbn" data-c="${k}"></em></button>`).join('');
