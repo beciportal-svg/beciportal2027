@@ -1085,3 +1085,4 @@ tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .ageban b{color:var(--red);font-size:14px}
 .agegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .agec{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px;border:1px solid var(--line);border-radius:14px}.agec>b{grid-column:1/-1}
+.mixsw{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;cursor:pointer;margin-top:4px}.ageban .b{justify-self:start;margin-top:6px;padding:7px 14px;font-size:13px}

@@ -529,6 +529,7 @@ SCREENS.register = async () => {
     <h2 style="margin:10px 0 4px">Registration Summary</h2><div id="rsum"></div>
     ${ED && ED.docs.length ? `<h2 style="margin:12px 0 6px">Documents on file</h2><ul class="can">${ED.docs.map(d => `<li>${esc(d.kind)} · ${esc(d.orig_name)}</li>`).join('')}</ul>` : ''}
     <div class="ageban" id="ageBan" role="alert" hidden></div>
+    <div class="ageban" id="mixBan" role="alert" hidden></div>
     <button class="b p big" type="button" id="rgo" style="width:100%">${ED ? '💾 Save changes' : ic('register', '') + 'Register student'}</button><p class="note" id="rmsg"></p></aside></div>`);
   REG = null;
   const f = $('#rgf');
@@ -541,8 +542,8 @@ SCREENS.register = async () => {
     if (!document.body.contains(f)) return;
     const v = { campus: campusV(), course: f.course.value, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 };
     const crs = B.courses.find(c => String(c.id) === v.course), rm = B.rooms.find(r => String(r.id) === v.room);
-    let price = '', avl = '';
-    try { const r = await api('quote_calc', v); free = r.free; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
+    let price = '', avl = '', mix = null;
+    try { const r = await api('quote_calc', { ...v, nationality: f.nationality.value, skip: ED ? ED.edit : 0 }); free = r.free; mix = r.mix; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
@@ -551,10 +552,12 @@ SCREENS.register = async () => {
       an.innerHTML = !f.dob.value ? (rule ? `${esc(v.campus)} Campus: ages ${ageText(rule)} only` : '') : fits ? `Age ${age} on the start date${rule ? ` ✓ fits ${esc(v.campus)} (${ageText(rule)})` : ''}`
         : `⚠️ ${esc(v.campus)} Campus accepts students aged ${ageText(rule)}. This student is ${age} on the start date – please choose ${CAMPUSES_OK(v.campus, f.dob.value, v.start)}.`; }
     const ab = $('#ageBan'); if (ab) { ab.hidden = fits; if (!fits) ab.innerHTML = `<b>⚠️ This student cannot register at ${esc(v.campus)} Campus</b><span>${esc(v.campus)} accepts ages ${ageText(rule)}. The student is ${age} on ${esc(fd(v.start))}. Choose ${CAMPUSES_OK(v.campus, f.dob.value, v.start)}, or check the birthday.</span>`; }
-    const ok = { info: !!(f.name.value.trim() && f.dob.value) && fits, pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
+    const mb = $('#mixBan'); if (mb) { mb.hidden = !mix; if (mix) mb.innerHTML = `<b>⚠️ Same nationality in this room type</b><span>${esc(mix.msg)}</span>${mix.next ? `<button type="button" class="b" id="mixNext">Use start date ${esc(fd(mix.next))}</button>` : ''}`; }
+    $('#mixNext')?.addEventListener('click', () => { f.start.value = mix.next; f.start.dispatchEvent(new Event('change', { bubbles: true })); });
+    const ok = { info: !!(f.name.value.trim() && f.dob.value) && fits, pass: !!f.passport.value.trim(), course: (free > 0 || !!p.hold) && !mix, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
     const all4 = Object.values(ok).every(Boolean); $('#rstate').textContent = all4 ? 'Ready' : 'Draft'; $('#rstate').className = 'st ' + (all4 ? 'ok' : 'pending');
-    $('#rgo').disabled = (free < 1 && !p.hold) || !fits;
+    $('#rgo').disabled = (free < 1 && !p.hold) || !fits || !!mix;
   }, 200);
   f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
@@ -865,8 +868,10 @@ SCREENS.setup = async () => {
   function fees() {
     $('#spane').innerHTML = `<section class="card"><div class="fg"><label class="f">Registration fee (USD, once per student)<label class="usd">$<input type="number" id="fee" min="0" value="${d.fee}"></label></label>
       ${PM ? '' : `<label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label>`}</div></section>
-      ${PM ? '' : `<section class="card" style="margin-top:18px"><h2 style="margin:0 0 4px">Age limit per campus</h2><p class="note" style="margin:0 0 12px">Counted on the course start date. Leave both empty for no limit. Registration is blocked when the age does not fit.</p>
-        <div class="agegrid">${B.campuses.map(c => { const r = (d.ages || {})[c] || ['', '']; return `<div class="agec" data-c="${c}"><b>${camp(c)}</b><label class="f">From age<input type="number" min="0" max="99" data-a="0" value="${r[0] || ''}" placeholder="none"></label><label class="f">To age<input type="number" min="0" max="99" data-a="1" value="${r[1] || ''}" placeholder="none"></label></div>`; }).join('')}</div></section>`}`;
+      ${PM ? '' : `<section class="card" style="margin-top:18px"><h2 style="margin:0 0 4px">Campus rules</h2><p class="note" style="margin:0 0 12px">Ages count on the course start date (leave empty for no limit). <b>One nationality per room</b>: students of the same nationality never share a room – a shared room type takes at most one student of each nationality per room at the same time. Registration is blocked when a rule does not fit.</p>
+        <div class="agegrid">${B.campuses.map(c => { const r = (d.ages || {})[c] || ['', '']; return `<div class="agec" data-c="${c}"><b>${camp(c)}</b><label class="f">From age<input type="number" min="0" max="99" data-a="0" value="${r[0] || ''}" placeholder="none"></label><label class="f">To age<input type="number" min="0" max="99" data-a="1" value="${r[1] || ''}" placeholder="none"></label>
+          <label class="mixsw"><span class="sw"><input type="checkbox" data-mix="${c}" ${(d.mix || []).includes(c) ? 'checked' : ''}><i></i></span>One nationality per room</label></div>`; }).join('')}</div></section>`}`;
+    $$('[data-mix]').forEach(i => i.onchange = () => { const v = $$('[data-mix]').filter(x => x.checked).map(x => x.dataset.mix); d.mix = v; saveLater('mix', async () => { await api('setup_setting', { k: 'mix_rules', v }); B.mixCampuses = v; }); });
     $$('.agec input').forEach(i => i.oninput = () => { const v = {}; $$('.agec').forEach(c => { const a = +$('[data-a="0"]', c).value || 0, b2 = +$('[data-a="1"]', c).value || 0; if (a || b2) v[c.dataset.c] = [a, b2]; });
       d.ages = v; saveLater('ages', async () => { await api('setup_setting', { k: 'age_rules', v }); B.ageRules = v; }); });
     $('#fee').oninput = () => { d.fee = $('#fee').value; saveLater('fee', () => api('setup_setting', { k: 'reg_fee', v: d.fee })); };
@@ -1262,7 +1267,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-18a';
+const WN_VER = '2026-12-18b';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1321,6 +1326,7 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-18', t: 'One nationality per room (EOP and Sparta)', p: 'Students of the same nationality never share a room. If a room type is full for that nationality, registration shows it and suggests the first start date that works.', ok: has('register') || has('approvals') || ROLE === 'super' },
   { d: '2026-12-18', t: 'Sparta Campus: ages 18–39', p: 'The registration form shows the student\'s age from the birthday and blocks Sparta when the age (on the start date) is under 18 or over 39.', ok: has('register') || has('approvals') },
   { d: '2026-12-17', t: 'Logs', p: 'See everything that happens: who, what, when, IP address and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },
   { d: '2026-12-17', t: 'Remember me and automatic sign-out', p: 'Tick Remember me to stay signed in for 30 days on your own device. Without it you are signed out after 30 minutes without activity (with a warning first). My profile → Security can sign out your other devices.', ok: true },

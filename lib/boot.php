@@ -95,6 +95,46 @@ function age_check(string $campus, string $dob, string $start): ?string {
         return "$campus Campus accepts students aged " . ($lo && $hi ? "{$lo}–{$hi}" : ($lo ? "{$lo} or older" : "up to {$hi}")) . ". This student is $age on the start date. Please choose another campus.";
     return null;
 }
+/* ---------- one nationality per room (EOP and Sparta) ----------
+   The system counts rooms per room type, not room numbers. So the rule is: at any moment a room type can hold at most
+   one student of each nationality per room (2 rooms → at most 2 Koreans at the same time, never 2 in one room).
+   Single rooms and City Campus are not affected. */
+function mix_campuses(): array { $r = json_decode((string)setting('mix_rules', ''), true); return is_array($r) ? array_values(array_intersect(CAMPUSES, $r)) : ['EOP', 'Sparta']; }
+function nat_key(string $n): string {
+    $n = mb_strtolower(trim($n));
+    $map = ['korean' => 'korea', 'south korea' => 'korea', 'republic of korea' => 'korea', 'japanese' => 'japan', 'taiwanese' => 'taiwan', 'chinese' => 'china', 'vietnamese' => 'vietnam', 'viet nam' => 'vietnam',
+            'thai' => 'thailand', 'mongolian' => 'mongolia', 'saudi' => 'saudi arabia', 'saudi arabian' => 'saudi arabia', 'russian' => 'russia', 'brazilian' => 'brazil', 'turkish' => 'türkiye', 'turkey' => 'türkiye',
+            'filipino' => 'philippines', 'indonesian' => 'indonesia', 'malaysian' => 'malaysia', 'kazakh' => 'kazakhstan', 'uzbek' => 'uzbekistan', 'emirati' => 'uae', 'kuwaiti' => 'kuwait', 'omani' => 'oman', 'qatari' => 'qatar', 'iraqi' => 'iraq', 'libyan' => 'libya', 'colombian' => 'colombia', 'spanish' => 'spain', 'italian' => 'italy', 'french' => 'france', 'german' => 'germany'];
+    return $map[$n] ?? $n;
+}
+/* null = fine; otherwise who blocks it and the first start date that would work */
+function nat_conflict(string $campus, int $room, string $start, int $weeks, string $nat, int $skip = 0): ?array {
+    $k = nat_key($nat); if ($k === '' || $k === 'other' || !in_array($campus, mix_campuses(), true)) return null;
+    $rt = one('SELECT name, cap, rooms FROM room_types WHERE id = ? AND campus = ?', [$room, $campus]);
+    if (!$rt || (int)$rt['cap'] < 2) return null;
+    $rooms = max(1, (int)$rt['rooms']);
+    $rows = array_values(array_filter(all("SELECT id, name, nationality, start_date, end_date FROM students WHERE campus = ? AND room_type_id = ? AND status IN ('pending','confirmed') AND id <> ? AND end_date >= ? ORDER BY start_date LIMIT 2000",
+        [$campus, $room, $skip, $start]), fn($r) => nat_key((string)$r['nationality']) === $k));
+    $len = $weeks * 7 - 2;
+    /* the most students of this nationality there at the same time between $s and $e */
+    $peak = function (string $s, string $e) use ($rows): array { $ev = []; $who = [];
+        foreach ($rows as $r) { if ($r['start_date'] > $e || $r['end_date'] < $s) continue; $who[] = $r;
+            $a = max($s, $r['start_date']); $z = min($e, $r['end_date']); $ev[] = [$a, 1]; $ev[] = [date('Y-m-d', strtotime($z . ' +1 day')), -1]; }
+        usort($ev, fn($x, $y) => [$x[0], $x[1]] <=> [$y[0], $y[1]]); $c = 0; $mx = 0; foreach ($ev as $v) { $c += $v[1]; $mx = max($mx, $c); }
+        return [$mx, $who]; };
+    $end = date('Y-m-d', strtotime("$start +$len days"));
+    [$mx, $who] = $peak($start, $end);
+    if ($mx < $rooms) return null;
+    /* suggest the first later start (the day after one of them leaves) that works for the same number of weeks */
+    $next = null; $cands = array_unique(array_map(fn($r) => date('Y-m-d', strtotime($r['end_date'] . ' +1 day')), $rows)); sort($cands);
+    foreach ($cands as $c) { if ($c <= $start) continue; if ($peak($c, date('Y-m-d', strtotime("$c +$len days")))[0] < $rooms) { $next = $c; break; } }
+    return ['nat' => $nat, 'count' => $mx, 'rooms' => $rooms, 'room' => $rt['name'], 'until' => max(array_map(fn($r) => $r['end_date'], $who)), 'next' => $next];
+}
+function nat_message(string $campus, array $c): string {
+    $d = fn($x) => date('M j, Y', strtotime($x));
+    return "$campus Campus does not put two students of the same nationality in one room. {$c['room']} already has {$c['count']} " . ($c['count'] === 1 ? 'student' : 'students') . " from {$c['nat']} in these dates (" . $c['rooms'] . ' ' . ($c['rooms'] === 1 ? 'room' : 'rooms') . '). '
+        . ($c['next'] ? 'Choose another room type, or a start date from ' . $d($c['next']) . '.' : 'Choose another room type or campus.');
+}
 /* ---------- indexes: let the database find rows without reading whole tables ---------- */
 const INDEXES = [
     ['students', 'st_agency', 'agency_id, status'], ['students', 'st_rooms', 'campus, room_type_id, status, start_date, end_date'],
