@@ -21,7 +21,7 @@ body{margin:0;background:#eef2ef;font:14.5px/1.55 Inter,system-ui,sans-serif;col
 .stripe{display:flex;height:5px}.stripe i{flex:1}
 .in{padding:36px 44px}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
-.hd img{height:46px;background:#121815;border-radius:10px;padding:6px 10px}
+.hd img{height:64px;width:auto}
 h1{margin:0;font-size:30px;letter-spacing:-.02em}
 .st{display:inline-block;margin-top:6px;font-weight:800;font-size:11px;letter-spacing:.05em;padding:4px 10px;border-radius:99px;text-transform:uppercase}
 .st.unpaid{background:#fff3d6;color:#8a5d00}.st.paid{background:#e3f2ea;color:#00873F}
@@ -38,7 +38,7 @@ td{padding:12px 0;border-bottom:1px solid #e2e9e3}.r{text-align:right;white-spac
 </style></head><body>
 <div class="bar"><button class="b p" onclick="print()">Print / Save as PDF</button><a class="b" href="./#invoices">Back to beciportal</a></div>
 <div class="pg"><span class="stripe"><i style="background:#008F4A"></i><i style="background:#8f1a23"></i><i style="background:#1f4f9a"></i></span><div class="in">
-  <div class="hd"><div><img src="assets/logo-light.webp" alt="BECI"><p class="mut" style="margin:8px 0 0"><?= h(cfg('school')) ?><br><?= h(cfg('address')) ?><br><?= h(cfg('support')) ?></p></div>
+  <div class="hd"><div><img src="assets/logo-black.webp" alt="BECI"><p class="mut" style="margin:8px 0 0"><?= h(cfg('school')) ?><br><?= h(cfg('address')) ?><br><?= h(cfg('support')) ?></p></div>
     <div style="text-align:right"><h1>Invoice</h1><span class="st <?= h($i['status']) ?>"><?= h($i['status']) ?></span></div></div>
   <div class="two">
     <div><span class="mut">Bill to</span><b><?= h($i['agency']) ?></b><span class="mut"><?= h($i['country']) ?><?= $i['aemail'] ? ' · ' . h($i['aemail']) : '' ?></span>
