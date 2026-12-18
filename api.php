@@ -308,7 +308,7 @@ case 'hold_release':
 
 /* ---------------- registration (with document upload) ---------------- */
 case 'register':
-    $m = need('agent', 'super', 'sales', 'president', 'vp', 'director');
+    $m = need('agent', 'super', 'sales');   // only agents and sales managers register (and the Super Admin)
     $aid = $m['role'] === 'agent' ? (int)$m['agency_id'] : int_('agency');
     /* edit: a registration can be changed while it is still pending */
     $eid = int_('edit'); $old = null;
@@ -318,6 +318,7 @@ case 'register':
     if (!one("SELECT id FROM agencies WHERE id = ? AND status = 'approved'", [$aid])) fail('Choose the agency for this student.');
     $f = ['name' => mb_strtoupper(str('name', 160)), 'gender' => str('gender', 1), 'dob' => str('dob'), 'nat' => str('nationality', 60), 'pass' => strtoupper(str('passport', 40)),
           'campus' => str('campus'), 'course' => int_('course'), 'room' => int_('room'), 'meal' => str('meal', 40), 'start' => str('start'), 'weeks' => max(1, min(52, int_('weeks')))];
+    if ($old && !empty($old['plan'])) { $f['campus'] = $old['campus']; $f['start'] = $old['start_date']; $f['weeks'] = (int)$old['weeks']; }   // a plan part keeps its campus and dates
     if ($f['name'] === '' || $f['pass'] === '' || $f['nat'] === '' || !in_array($f['gender'], ['M', 'F'], true) || !valid_date($f['dob'])) fail('Please fill in the student profile and passport.');
     if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
     if (my_campus($m) && $f['campus'] !== my_campus($m)) fail('You can register students for ' . my_campus($m) . ' Campus only.');
@@ -325,6 +326,21 @@ case 'register':
     if ($f['dob'] > today()) fail('The date of birth cannot be in the future.');
     if ($ageErr = age_check($f['campus'], $f['dob'], $f['start'])) fail($ageErr);
     if ($mx = nat_conflict($f['campus'], (int)$f['room'], $f['start'], (int)$f['weeks'], $f['nat'], (int)$eid)) fail(nat_message($f['campus'], $mx));
+    /* a study plan over more campuses: every next part starts the Monday after the previous one ends */
+    $legs = [];
+    if (!$eid) {
+        $raw = json_decode((string)($IN['legs'] ?? '[]'), true); $raw = is_array($raw) ? array_slice($raw, 0, 5) : [];
+        $nextStart = date('Y-m-d', strtotime($f['start'] . ' +' . ((int)$f['weeks'] * 7) . ' days'));
+        foreach ($raw as $k => $L) {
+            $n = $k + 2; $c = (string)($L['campus'] ?? ''); $co = (int)($L['course'] ?? 0); $ro = (int)($L['room'] ?? 0); $wk = max(1, min(52, (int)($L['weeks'] ?? 0)));
+            if (!in_array($c, CAMPUSES, true) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$co]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$ro, $c])) fail("Part $n: please choose campus, course and room.");
+            if (free_beds($c, $ro, $nextStart, $wk) < 1) fail("Part $n ($c Campus): no free bed in this room type for these dates. Choose another room type.");
+            if ($e = age_check($c, $f['dob'], $nextStart)) fail("Part $n: $e");
+            if ($mx = nat_conflict($c, $ro, $nextStart, $wk, $f['nat'])) fail("Part $n: " . nat_message($c, $mx));
+            $legs[] = ['campus' => $c, 'course' => $co, 'room' => $ro, 'weeks' => $wk, 'start' => $nextStart];
+            $nextStart = date('Y-m-d', strtotime($nextStart . ' +' . ($wk * 7) . ' days'));
+        }
+    }
     /* registering from a hold: that hold's bed is used for this student */
     $hold = null;
     if (!$eid && ($hid = int_('hold')) && in_array($m['role'], ['super', 'sales', 'president', 'vp', 'director'], true)) {
@@ -355,6 +371,13 @@ case 'register':
         q('INSERT INTO students (no, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$no, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $f['campus'], $f['course'], $f['room'], $f['meal'], $f['start'], $f['weeks'], end_date($f['start'], $f['weeks']), str('emer_name'), str('emer_contact'), str('notes', 1000), 'pending', now()]);
     $sid = (int)db()->lastInsertId();
+        if ($legs) {
+            $plan = 'P' . $sid;   // the plan key: P + the id of its first part
+            q('UPDATE students SET plan = ?, part = 1 WHERE id = ?', [$plan, $sid]);
+            foreach ($legs as $k => $L)
+                q('INSERT INTO students (no, plan, part, agency_id, source, created_by, name, gender, dob, nationality, passport, campus, course_id, room_type_id, meal, start_date, weeks, end_date, emer_name, emer_contact, notes, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    [null, $plan, $k + 2, $aid, 'portal', $m['id'], $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], $L['campus'], $L['course'], $L['room'], $f['meal'], $L['start'], $L['weeks'], end_date($L['start'], $L['weeks']), str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), 'pending', now()]);
+        }
     }
     foreach ($files as [$k, $label, $u, $mime, $ext]) {
         $stored = bin2hex(random_bytes(16)) . '.' . $ext;
@@ -363,14 +386,16 @@ case 'register':
     }
     if ($hold) q("UPDATE holds SET status = CASE WHEN beds <= 1 THEN 'used' ELSE status END, beds = beds - 1 WHERE id = ?", [$hold['id']]);
     db()->commit();
-    logit($eid ? 'register_edit' : 'register', "$no {$f['name']}");
+    if ($eid && !empty($old['plan'])) q("UPDATE students SET agency_id = ?, name = ?, gender = ?, dob = ?, nationality = ?, passport = ?, emer_name = ?, emer_contact = ?, notes = ? WHERE plan = ? AND id <> ? AND status = 'pending'",
+        [$aid, $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), $old['plan'], $eid]);
+    logit($eid ? 'register_edit' : 'register', "$no {$f['name']}" . ($legs ? ' · plan of ' . (count($legs) + 1) . ' parts' : ''));
     out(['id' => $sid, 'no' => $no, 'edited' => (bool)$eid]);
 
 /* ---------------- students ---------------- */
 case 'students':
     $m = need();
     [$w, $p] = scope($m);
-    $sql = "SELECT s.id, s.no, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, a.country, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
+    $sql = "SELECT s.id, s.no, s.plan, s.part, (SELECT COUNT(*) FROM students x WHERE x.plan = s.plan) AS parts, s.name, s.source, s.nationality, s.campus, s.start_date, s.end_date, s.weeks, s.status, a.name AS agency, a.country, c.name AS course, r.name AS room FROM students s JOIN agencies a ON a.id = s.agency_id LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE $w";
     if (is_staff() && ($cs = array_values(array_filter(array_map('trim', explode(',', str('country', 300))))))) { $sql .= ' AND LOWER(a.country) IN (' . implode(',', array_fill(0, count($cs), '?')) . ')'; foreach ($cs as $c) $p[] = mb_strtolower($c); }
     if (($t = str('q')) !== '') { $sql .= ' AND (s.name LIKE ? OR s.no LIKE ? OR a.name LIKE ?)'; array_push($p, "%$t%", "%$t%", "%$t%"); }
     if (in_array($c = str('campus'), CAMPUSES, true)) { $sql .= ' AND s.campus = ?'; $p[] = $c; }
@@ -387,8 +412,13 @@ case 'students':
 case 'student':
     $m = need();
     $s = student_row(int_('id'), $m);
-    $s['docs'] = all('SELECT id, kind, orig_name, size, created_at FROM documents WHERE student_id = ?', [$s['id']]);
-    $s['invoice'] = one('SELECT id, no, total, status FROM invoices WHERE student_id = ?', [$s['id']]);
+    $first = (int)$s['id'];
+    if (!empty($s['plan'])) {
+        $s['parts'] = all('SELECT s.id, s.no, s.part, s.campus, s.start_date, s.end_date, s.weeks, s.status, c.name AS course, r.name AS room FROM students s LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN room_types r ON r.id = s.room_type_id WHERE s.plan = ? ORDER BY s.part, s.start_date', [$s['plan']]);
+        $first = (int)($s['parts'][0]['id'] ?? $s['id']);
+    }
+    $s['docs'] = all('SELECT id, kind, orig_name, size, created_at FROM documents WHERE student_id = ?', [$first]);
+    $s['invoice'] = one('SELECT id, no, total, status FROM invoices WHERE student_id = ?', [$first]);
     if ($s['course_id']) $s['price'] = price((int)$s['course_id'], (int)$s['room_type_id'], (int)$s['weeks']);
     if (is_staff() && $s['status'] === 'pending') $s['free'] = free_beds($s['campus'], (int)$s['room_type_id'], $s['start_date'], (int)$s['weeks'], (int)$s['id']);
     out(['s' => $s]);
@@ -446,20 +476,23 @@ case 'decide':   // approve or reject a registration
     $s = student_row(int_('id'), $m);
     if ($s['status'] !== 'pending') fail('This registration was already decided.');
     if (my_campus($m) && $s['campus'] !== my_campus($m)) fail('This student is at ' . $s['campus'] . ' Campus. Only that campus (or the Sales manager) can decide.');
+    /* a study plan over several campuses is decided as one: all parts together */
+    $parts = !empty($s['plan']) ? all("SELECT * FROM students WHERE plan = ? AND status = 'pending' ORDER BY part", [$s['plan']]) : [$s];
+    $pn = count($parts) > 1 ? ' (study plan, ' . count($parts) . ' parts)' : '';
     if (str('do') === 'approve') {
-        if (free_beds($s['campus'], (int)$s['room_type_id'], $s['start_date'], (int)$s['weeks'], (int)$s['id']) < 1) fail('There are not enough beds for these dates. Add rooms in Admin setup or reject.');
+        foreach ($parts as $x) if (free_beds($x['campus'], (int)$x['room_type_id'], $x['start_date'], (int)$x['weeks'], (int)$x['id']) < 1) fail("There are not enough beds at {$x['campus']} Campus for {$x['start_date']}. Add rooms in Admin setup or reject.");
         db()->beginTransaction();
-        q("UPDATE students SET status = 'confirmed', decided_by = ?, decided_at = ? WHERE id = ?", [$m['id'], now(), $s['id']]);
-        $iid = make_invoice((int)$s['id']);
+        foreach ($parts as $x) q("UPDATE students SET status = 'confirmed', decided_by = ?, decided_at = ? WHERE id = ?", [$m['id'], now(), $x['id']]);
+        $iid = make_invoice((int)$parts[0]['id']);
         db()->commit();
-        logit('approve', "{$s['no']} {$s['name']}");
-        out(['invoice' => $iid, 'msg' => "{$s['name']} confirmed · invoice issued"]);
+        logit('approve', "{$s['no']} {$s['name']}$pn");
+        out(['invoice' => $iid, 'msg' => "{$s['name']} confirmed$pn · invoice issued"]);
     }
     $why = str('reason', 500);
     if ($why === '') fail('Please write the reason for the agency.');
-    q("UPDATE students SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ?", [$why, $m['id'], now(), $s['id']]);
-    logit('reject', "{$s['no']} {$s['name']}: $why");
-    out(['msg' => "{$s['name']} rejected · the bed is free again"]);
+    foreach ($parts as $x) q("UPDATE students SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ?", [$why, $m['id'], now(), $x['id']]);
+    logit('reject', "{$s['no']} {$s['name']}$pn: $why");
+    out(['msg' => "{$s['name']} rejected$pn · the beds are free again"]);
 
 /* ---------------- invoices ---------------- */
 case 'invoices':

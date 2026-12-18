@@ -119,6 +119,8 @@ const MENU = {
   marketing: ['home', 'approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
   super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users', 'logs'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
+/* only agents and sales managers register students (and the Super Admin) */
+const CANREG = () => ['agent', 'sales', 'super'].includes(ROLE) && (ROLE === 'agent' || (ME.pages || []).includes('register'));
 const TABS = { president: ['home', 'approvals', 'students', 'invoices', 'rooms'], vp: ['home', 'approvals', 'students', 'invoices', 'rooms'], student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
 /* the address bar always shows just beciportal.com – the open page lives in history state (back/forward work) and survives a reload */
@@ -181,7 +183,7 @@ async function refreshCounts() {
 }
 function route() {
   let k = NAVV.split('?')[0];
-  if (k !== 'profile' && !MENU[ROLE].includes(k) && !(k === 'register' && (['super', 'sales', 'director'].includes(ROLE) || EXEC()) && (ME.pages || []).includes('register'))) k = 'home';
+  if (k !== 'profile' && !MENU[ROLE].includes(k) && !(k === 'register' && CANREG())) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -329,7 +331,7 @@ function studentTable(list, compact) {
   if (!list.length) return '<p class="empty">No students yet.</p>';
   const staff = ROLE !== 'agent';
   return `<div class="tw"><table class="t stack"><thead><tr>${compact ? '' : '<th>Reg. no.</th>'}<th>Student</th>${staff ? '<th>Agency</th>' : ''}<th>Campus</th>${compact ? '' : '<th>Course · room</th>'}<th>Period</th><th>Status</th></tr></thead><tbody>
-  ${list.map(s => `<tr class="rw" data-stu="${s.id}" data-c="${esc(s.campus || '')}">${compact ? '' : `<td class="nw mono hide-m">${esc(s.no || '—')}</td>`}<td><b>${esc(s.name)}</b><small>${esc(s.nationality || (s.source === 'educare' ? 'From EduCare' : ''))}</small></td>
+  ${list.map(s => `<tr class="rw" data-stu="${s.id}" data-c="${esc(s.campus || '')}">${compact ? '' : `<td class="nw mono hide-m">${esc(s.no || '—')}</td>`}<td><b>${esc(s.name)}</b>${s.plan && +s.parts > 1 ? `<span class="partb" title="Study plan over more campuses">Part ${s.part} of ${s.parts}</span>` : ''}<small>${esc(s.nationality || (s.source === 'educare' ? 'From EduCare' : ''))}</small></td>
     ${staff ? `<td class="m2">${esc(s.agency)}</td>` : ''}<td class="hide-m">${camp(s.campus)}</td>${compact ? '' : `<td class="m2">${esc(s.course || '—')}${s.room ? ' · ' + esc(s.room) : ''}</td>`}
     <td class="nw m2">${s.start_date ? fds(s.start_date) + ' · ' + s.weeks + ' wks' : '—'}</td><td class="mr">${pill(s.status)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -431,7 +433,7 @@ SCREENS.rooms = async () => {
         <div class="rkn"><b data-count="${n}">0</b><span>Free of ${g.beds} beds</span></div>
         <span class="bar3"><i class="u" data-w="${pc(used)}"></i><i class="h" data-w="${pc(g.held || 0)}"></i><i class="f" data-w="${pc(n)}"></i></span>
         <div class="rkm"><span>${ic('users', '')}${x.cap} per room</span><span>${g.rooms} room${g.rooms == 1 ? '' : 's'}</span>${+x.wk ? `<span>${usd(x.wk)}/wk</span>` : ''}${staff && g.held ? `<span class="held">${g.held} on hold</span>` : ''}</div>
-        <div class="rka">${n > 0 ? (ACTS() && (!ME.campus || ME.campus === RC_CAMP) ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${RC_CAMP}">Hold 24 h</button>` : '') + (ROLE === 'marketing' ? '' : `<button class="b ${staff ? '' : 'p'}" type="button" data-rreg='${esc(JSON.stringify({ campus: RC_CAMP, room: x.id, start: RS.start, weeks: RS.weeks }))}'>Register</button>`) : '<span class="note">No beds for these dates</span>'}</div></div>`; }).join('')}</div>`).join('') || '<p class="empty">No room types at this campus.</p>';
+        <div class="rka">${n > 0 ? (ACTS() && (!ME.campus || ME.campus === RC_CAMP) ? `<button class="b hb" type="button" data-hold="${x.id}" data-camp="${RC_CAMP}">Hold 24 h</button>` : '') + (!CANREG() ? '' : `<button class="b ${staff ? '' : 'p'}" type="button" data-rreg='${esc(JSON.stringify({ campus: RC_CAMP, room: x.id, start: RS.start, weeks: RS.weeks }))}'>Register</button>`) : '<span class="note">No beds for these dates</span>'}</div></div>`; }).join('')}</div>`).join('') || '<p class="empty">No room types at this campus.</p>';
     requestAnimationFrame(() => requestAnimationFrame(() => { $$('.bar3 i[data-w]', view).forEach(i => i.style.width = i.dataset.w + '%'); $$('[data-count]', view).forEach(el => countUp(el, +el.dataset.count)); }));
   };
   const load = async () => {
@@ -453,7 +455,7 @@ SCREENS.rooms = async () => {
         return `<tr class="${on ? '' : 'gone'}"><td>${camp(h.campus)} <b>${esc(rname({ campus: h.campus, building: h.building, name: h.room }))}</b></td><td class="m2">${h.beds} bed${h.beds == 1 ? '' : 's'}</td><td class="nw m2">${fds(h.start_date)} · ${h.weeks} wks</td>
           <td class="m2">${esc(h.agency || '')}${h.note ? `<small>${esc(h.note)}</small>` : ''}<small>By ${esc(h.by_name || '')}</small></td>
           <td class="mr">${on ? `<span class="st hold" data-left="${h.left}">${left(h.left)}</span>` : `<span class="st off">${esc({ expired: 'Expired', released: 'Released', used: 'Registered' }[h.status] || h.status)}</span>`}</td>
-          <td class="nw m2">${on ? `<button class="b p" type="button" data-hreg='${esc(JSON.stringify({ hold: h.id, campus: h.campus, room: h.room_type_id, start: h.start_date, weeks: h.weeks, agency: h.agency_id }))}'>Register</button> <button class="b" type="button" data-hrel="${h.id}">Release</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+          <td class="nw m2">${on ? (CANREG() ? `<button class="b p" type="button" data-hreg='${esc(JSON.stringify({ hold: h.id, campus: h.campus, room: h.room_type_id, start: h.start_date, weeks: h.weeks, agency: h.agency_id }))}'>Register</button> ` : '') + `<button class="b" type="button" data-hrel="${h.id}">Release</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
         : '<p class="empty">No rooms on hold. Use "Hold 24 h" on a room type to keep beds for one day.</p>';
     } catch (e) { if ($('#hout')) $('#hout').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   };
@@ -513,7 +515,9 @@ SCREENS.register = async () => {
       <label class="f"><span>Room type <span class="req">*</span></span><select name="room">${roomOpts(p.campus, p.room)}</select></label>
       <label class="f">Meal plan<select name="meal">${opts([['3 meals (weekdays)', '3 meals (weekdays)'], ['3 meals (every day)', '3 meals (every day)']], '')}</select></label>
       <label class="f"><span>Start date <span class="req">*</span></span><input type="date" name="start" value="${esc(p.start)}" min="${esc(B.today)}"></label>
-      <label class="f"><span>Duration <span class="req">*</span></span><select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), p.weeks)}</select></label></div></fieldset>
+      <label class="f"><span>Duration <span class="req">*</span></span><select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), p.weeks)}</select></label></div>
+      <div id="legs"></div>
+      ${ED ? (ED.plan ? `<p class="note legnote">This is part ${ED.part} of a study plan. Profile changes apply to every part. To change campuses or dates, reject the plan and register it again.</p>` : '') : `<button type="button" class="addleg" id="addLeg"><span>＋</span><span><b>Add another campus after this</b><small>For a study plan like 4 weeks EOP → 4 weeks Sparta → 4 weeks City</small></span></button>`}</fieldset>
     <fieldset class="fs"><legend><i>3</i>Emergency contact</legend><div class="fg">
       <label class="f">Name &amp; relationship<input type="text" name="emer_name" maxlength="160" placeholder="e.g. Kim Sooyeon, mother"></label>
       <label class="f">Phone or email<input type="text" name="emer_contact" maxlength="160"></label></div>
@@ -537,6 +541,25 @@ SCREENS.register = async () => {
     if (f.meal && ED.meal && !f.meal.value) f.meal.insertAdjacentHTML('afterbegin', `<option value="${esc(ED.meal)}" selected>${esc(ED.meal)}</option>`);
     f.start.min = ED.start < B.today ? ED.start : B.today; $('#rgCancel').onclick = () => { navTo('students'); setTimeout(() => studentSheet(ED.edit), 350); }; }
   const campusV = () => $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v;
+  /* ---- study plan: extra parts, each starts the Monday after the previous part ---- */
+  const LEGS = [];
+  const addWeeks = (d, w) => iso(new Date(new Date(d + 'T00:00').getTime() + w * 7 * 864e5));
+  const legStart = i => { let st = addWeeks(f.start.value, +f.weeks.value); for (let k = 0; k < i; k++) st = addWeeks(st, +LEGS[k].weeks); return st; };
+  const legHtml = (L, i) => `<div class="leg" data-i="${i}"><div class="legh"><span class="legn">Part ${i + 2}</span><b>Starts ${esc(fd(legStart(i)))}</b><small>right after part ${i + 1}</small><button type="button" class="ib legx" data-rm="${i}" aria-label="Remove part ${i + 2}">✕</button></div>
+    <div class="pick" data-pick="leg" data-i="${i}">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === L.campus}">${c}</button>`).join('')}</div>
+    <div class="fg"><label class="f">Course<select data-lf="course">${opts(B.courses.map(c => [c.id, c.name]), L.course)}</select></label>
+    <label class="f">Room type<select data-lf="room">${roomOpts(L.campus, L.room)}</select></label>
+    <label class="f">Duration<select data-lf="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), L.weeks)}</select></label></div>
+    <p class="legst" data-st="${i}"></p></div>`;
+  const drawLegs = () => { const box = $('#legs'); if (!box) return; box.innerHTML = LEGS.map(legHtml).join('');
+    const al = $('#addLeg'); if (al) { al.hidden = LEGS.length >= 4; $('b', al).textContent = LEGS.length ? 'Add one more campus' : 'Add another campus after this'; }
+    upd(); };
+  $('#addLeg')?.addEventListener('click', () => { const used = [campusV(), ...LEGS.map(l => l.campus)]; const c = B.campuses.find(x => !used.includes(x)) || B.campuses[0];
+    LEGS.push({ campus: c, course: f.course.value, room: firstRoom(c), weeks: 4 }); drawLegs(); setTimeout(() => $(`.leg[data-i="${LEGS.length - 1}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); });
+  $('#legs').addEventListener('click', e => {
+    const x = e.target.closest('[data-rm]'); if (x) { LEGS.splice(+x.dataset.rm, 1); drawLegs(); return; }
+    const b = e.target.closest('[data-pick=leg] button'); if (!b) return; const i = +b.parentNode.dataset.i; LEGS[i].campus = b.dataset.v; LEGS[i].room = firstRoom(b.dataset.v); drawLegs(); });
+  $('#legs').addEventListener('change', e => { const el = e.target.closest('[data-lf]'); if (!el) return; const i = +el.closest('.leg').dataset.i; LEGS[i][el.dataset.lf] = el.value; if (el.dataset.lf === 'weeks') drawLegs(); else upd(); });
   let free = 1;
   const upd = debounce(async () => {
     if (!document.body.contains(f)) return;
@@ -546,6 +569,23 @@ SCREENS.register = async () => {
     try { const r = await api('quote_calc', { ...v, nationality: f.nationality.value, skip: ED ? ED.edit : 0 }); free = r.free; mix = r.mix; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
+    let legBad = false;
+    if (LEGS.length) {
+      /* each extra part: price, free beds, nationality and age */
+      const res = await Promise.all(LEGS.map((L, i) => api('quote_calc', { campus: L.campus, course: L.course, room: L.room, start: legStart(i), weeks: L.weeks, students: 1, nationality: f.nationality.value }).catch(e => ({ err: e.message }))));
+      if (!$('#rsum')) return;
+      const p1 = await api('quote_calc', v).catch(() => null);
+      let tot = p1 ? p1.price.tuition + p1.price.room : 0; const fee = p1 ? p1.price.fee : 0;
+      const rows = [{ c: v.campus, s: v.start, w: +v.weeks, crs: crs?.name, rm: rname(rm), sub: tot, ok: (free > 0 || !!p.hold) && !mix && ageFits(v.campus, f.dob.value, v.start) }];
+      res.forEach((x, i) => { const L = LEGS[i], st = legStart(i), aok = ageFits(L.campus, f.dob.value, st), ok = !x.err && x.free > 0 && !x.mix && aok; if (!ok) legBad = true;
+        const sub = x.price ? x.price.tuition + x.price.room : 0; tot += sub;
+        rows.push({ c: L.campus, s: st, w: +L.weeks, crs: B.courses.find(c => String(c.id) === String(L.course))?.name, rm: rname(B.rooms.find(r => String(r.id) === String(L.room))), sub, ok });
+        const el = $(`[data-st="${i}"]`); if (el) el.innerHTML = x.err ? `<span class="bad">⚠️ ${esc(x.err)}</span>` : !aok ? `<span class="bad">⚠️ ${esc(L.campus)} accepts ages ${ageText(ageRule(L.campus))}. The student is ${ageOn(f.dob.value, st)} on ${esc(fd(st))}.</span>`
+          : x.mix ? `<span class="bad">⚠️ ${esc(x.mix.msg)}</span>` : x.free < 1 ? `<span class="bad">⚠️ No free bed in this room type for these dates – choose another room type.</span>` : `<span class="good">✓ ${x.free} bed${x.free === 1 ? '' : 's'} free · ${usd(sub)} · ends ${esc(fd(x.end))}</span>`; });
+      $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div>
+        <div class="plan">${rows.map((x, i) => `<div class="pl ${x.ok ? '' : 'bad'}"><span class="pld" style="--cc:var(--${x.c.toLowerCase()})"></span><div><b>Part ${i + 1} · ${camp(x.c)}</b><small>${esc(fd(x.s))} · ${x.w} weeks · ${esc(x.crs || '')} · ${esc(x.rm || '')}</small></div><b class="plp">${usd(x.sub)}</b></div>`).join('')}</div>
+        <div class="ln"><span>Registration fee (once)</span><b>${usd(fee)}</b></div><div class="tot"><span>Total · ${rows.reduce((a, x) => a + x.w, 0)} weeks</span><b>${usd(tot + fee)}</b></div>`;
+    } else
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
     const age = ageOn(f.dob.value, v.start), rule = ageRule(v.campus), fits = ageFits(v.campus, f.dob.value, v.start);
     const an = $('#ageNote'); if (an) { an.className = 'agen' + (f.dob.value ? (fits ? ' good' : ' bad') : '');
@@ -554,18 +594,22 @@ SCREENS.register = async () => {
     const ab = $('#ageBan'); if (ab) { ab.hidden = fits; if (!fits) ab.innerHTML = `<b>⚠️ This student cannot register at ${esc(v.campus)} Campus</b><span>${esc(v.campus)} accepts ages ${ageText(rule)}. The student is ${age} on ${esc(fd(v.start))}. Choose ${CAMPUSES_OK(v.campus, f.dob.value, v.start)}, or check the birthday.</span>`; }
     const mb = $('#mixBan'); if (mb) { mb.hidden = !mix; if (mix) mb.innerHTML = `<b>⚠️ Same nationality in this room type</b><span>${esc(mix.msg)}</span>${mix.next ? `<button type="button" class="b" id="mixNext">Use start date ${esc(fd(mix.next))}</button>` : ''}`; }
     $('#mixNext')?.addEventListener('click', () => { f.start.value = mix.next; f.start.dispatchEvent(new Event('change', { bubbles: true })); });
-    const ok = { info: !!(f.name.value.trim() && f.dob.value) && fits, pass: !!f.passport.value.trim(), course: (free > 0 || !!p.hold) && !mix, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
+    const ok = { info: !!(f.name.value.trim() && f.dob.value) && fits, pass: !!f.passport.value.trim(), course: (free > 0 || !!p.hold) && !mix && !legBad, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
     const all4 = Object.values(ok).every(Boolean); $('#rstate').textContent = all4 ? 'Ready' : 'Draft'; $('#rstate').className = 'st ' + (all4 ? 'ok' : 'pending');
-    $('#rgo').disabled = (free < 1 && !p.hold) || !fits || !!mix;
+    $('#rgo').disabled = (free < 1 && !p.hold) || !fits || !!mix || legBad;
+    $('#rgo').lastChild.textContent = ED ? 'Save changes' : LEGS.length ? `Register study plan (${LEGS.length + 1} campuses)` : 'Register student';
   }, 200);
-  f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
-  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  f.addEventListener('click', e => { const b = e.target.closest('[data-pick=campus] button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
+  f.addEventListener('input', upd); f.addEventListener('change', e => { if (LEGS.length && (e.target === f.start || e.target === f.weeks)) drawLegs(); else upd(); }); upd();
+  if (ED && ED.plan) { f.start.disabled = true; f.weeks.disabled = true; $$('[data-pick=campus] button', f).forEach(b => b.disabled = true); }
   $('#rgo').addEventListener('click', async () => {
     const miss = $$('[required]', f).find(x => x.type === 'file' ? !x.files.length : !x.value.trim());
     if (miss) { miss.focus(); miss.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'Please fill in every field marked *.'; return; }
     if (!ageFits(campusV(), f.dob.value, f.start.value)) { f.dob.focus(); f.dob.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'The age does not fit this campus.'; return; }
     const fdta = new FormData(f); fdta.set('campus', campusV()); if (ED) fdta.set('edit', ED.edit);
+    if (ED && ED.plan) { fdta.set('start', f.start.value); fdta.set('weeks', f.weeks.value); }
+    if (LEGS.length) fdta.set('legs', JSON.stringify(LEGS.map(L => ({ campus: L.campus, course: L.course, room: L.room, weeks: L.weeks }))));
     const b = $('#rgo'); b.disabled = true; b.textContent = 'Sending…'; $('#rmsg').textContent = '';
     try { const r = await api('register', fdta, true); toast(r.edited ? `Saved · ${r.no} · still waiting for BECI` : `Registered · ${r.no} · BECI will review it`); refreshCounts(); navTo('students'); setTimeout(() => studentSheet(r.id), 350); }
     catch (e) { $('#rmsg').textContent = e.message; toast(e.message, 'err'); b.disabled = false; b.innerHTML = ED ? '💾 Save changes' : ic('register', '') + 'Register student'; }
@@ -580,7 +624,7 @@ SCREENS.students = async () => {
   if (ROLE !== 'agent' && !AGS) AGS = (await api('agencies')).list.filter(a => a.status === 'approved');
   if (SF.country === null) SF.country = MYC().join(',');
   const ctry = [...new Set(AGS ? AGS.map(a => a.country).filter(Boolean) : [])].sort();
-  paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', ROLE === 'agent' ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
+  paint(head('Student List', ROLE === 'agent' ? 'Everyone your agency registered, plus students BECI added from EduCare.' : 'Every registration from every partner agency.', CANREG() ? `<a class="b p" href="#register">${ic('plus', '')}Register student</a>` : '') + `
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="sq" placeholder="Search name or reg. no." value="${esc(SF.q)}"></label>
     <div class="seg" id="sseg">${[['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['enrolled', 'EduCare active'], ['finished', 'Finished']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${SF.status === v}">${t}</button>`).join('')}</div>
     <select id="scamp" aria-label="Campus">${opts([['', 'All campuses'], ...B.campuses.map(c => [c, c])], SF.campus)}</select>
@@ -639,19 +683,21 @@ async function studentSheet(id) {
     ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
   const body = `<div class="acts" style="justify-content:space-between"><div><h2 style="margin:0;font-size:22px">${esc(s.name)}</h2>${edu ? '<p class="note">Added from EduCare</p>' : ''}</div>${pill(s.status)}</div>
     ${s.status === 'rejected' && s.reason ? `<div class="why"><b>Reason:</b> ${esc(s.reason)}</div>` : ''}
+    ${s.parts && s.parts.length > 1 ? `<div><b style="font-size:14px">Study plan · ${s.parts.length} campuses · ${s.parts.reduce((a, x) => a + +x.weeks, 0)} weeks</b><div class="plan">${s.parts.map(x => `<div class="pl" ${+x.id === +s.id ? 'style="outline:1.5px solid var(--g)"' : `data-goto="${x.id}" role="button" tabindex="0" style="cursor:pointer"`}><span class="pld" style="--cc:var(--${x.campus.toLowerCase()})"></span><div><b>Part ${x.part} · ${esc(x.campus)} Campus</b><small>${esc(fd(x.start_date))} – ${esc(fd(x.end_date))} · ${x.weeks} weeks · ${esc(x.course || '')} · ${esc(x.room || '')}</small></div>${pill(x.status)}</div>`).join('')}</div>${staff && s.status === 'pending' ? '<p class="note">Approving or rejecting decides every part together.</p>' : ''}</div>` : ''}
     <div class="kvs">${kv.map(([a, b]) => `<div class="kv"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>
     ${s.notes ? `<div><b style="font-size:14px">Notes</b><p class="note" style="white-space:pre-wrap;margin-top:4px">${esc(s.notes)}</p></div>` : ''}
     ${s.docs?.length ? `<div><b style="font-size:14px">Documents</b><div class="docs" style="margin-top:8px">${s.docs.map(d => `<a href="api.php?a=doc&amp;id=${d.id}" target="_blank" rel="noopener">${ic('quote', '')}${esc(d.kind)}<small>${esc(d.orig_name)}</small></a>`).join('')}</div></div>` : ''}
-    ${s.price ? `<div class="tot"><span>Price</span><b>${usd(s.price.per)}</b></div>` : ''}
+    ${s.price ? (s.parts && s.parts.length > 1 ? `<div class="ln"><span>This part (${esc(s.campus)}, without the fee)</span><b>${usd(s.price.tuition + s.price.room)}</b></div>${s.invoice ? `<div class="tot"><span>Whole plan · invoice ${esc(s.invoice.no)}</span><b>${usd(s.invoice.total)}</b></div>` : ''}` : `<div class="tot"><span>Price</span><b>${usd(s.price.per)}</b></div>`) : ''}
     ${staff && s.status === 'pending' ? `<div class="avl">${bedPill(s.free)}<span>${esc(s.room)} at ${esc(s.campus)} for these dates (without this student)</span></div>
       <label class="f" id="whyBox" hidden>Reason for the agency<textarea id="why" maxlength="500" placeholder="e.g. No rooms for these dates – please choose another start date."></textarea></label>` : ''}`;
   const foot = (s.invoice ? `<a class="b" href="invoice.php?id=${s.invoice.id}" target="_blank" rel="noopener">${ic('invoices', '')}Invoice ${esc(s.invoice.no)}</a>` : '')
-    + (s.status === 'pending' && s.source !== 'educare' && (ROLE === 'agent' || staff) && (ME.pages || []).includes('register') ? `<button class="b" type="button" id="sEdit">✏️ Edit info</button>` : '')
+    + (s.status === 'pending' && s.source !== 'educare' && CANREG() ? `<button class="b" type="button" id="sEdit">✏️ Edit info</button>` : '')
     + (staff && s.status === 'pending' ? `<button class="b d" type="button" id="rej">Reject</button><button class="b p" type="button" id="apr">Approve &amp; issue invoice</button>` : '')
     + '<button class="b" type="button" data-close>Close</button>';
   const el = sheet(s.no || 'Student', body, foot);
   $('#apr', el)?.addEventListener('click', () => decide(s.id, 'approve'));
-  $('#sEdit', el)?.addEventListener('click', () => { closeSheet(); REG = { edit: s.id, no: s.no, agency: s.agency_id, name: s.name, gender: s.gender, dob: s.dob, nationality: s.nationality, passport: s.passport, campus: s.campus, course: s.course_id, room: s.room_type_id, meal: s.meal, start: s.start_date, weeks: s.weeks, emer_name: s.emer_name, emer_contact: s.emer_contact, notes: s.notes, docs: s.docs || [] }; go('register'); });
+  $$('[data-goto]', el).forEach(g => g.addEventListener('click', () => { closeSheet(); setTimeout(() => studentSheet(+g.dataset.goto), 300); }));
+  $('#sEdit', el)?.addEventListener('click', () => { closeSheet(); REG = { edit: s.id, no: s.no, plan: s.plan || '', part: s.part || 1, agency: s.agency_id, name: s.name, gender: s.gender, dob: s.dob, nationality: s.nationality, passport: s.passport, campus: s.campus, course: s.course_id, room: s.room_type_id, meal: s.meal, start: s.start_date, weeks: s.weeks, emer_name: s.emer_name, emer_contact: s.emer_contact, notes: s.notes, docs: s.docs || [] }; go('register'); });
   $('#rej', el)?.addEventListener('click', () => { const w = $('#whyBox', el); if (w.hidden) { w.hidden = false; $('#why', el).focus(); $('#rej', el).textContent = 'Send rejection'; return; } decide(s.id, 'reject', $('#why', el).value); });
 }
 async function decide(id, d, reason) {
@@ -1267,7 +1313,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-18b';
+const WN_VER = '2026-12-18c';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1326,6 +1372,8 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-18', t: 'Study plans over more campuses', p: 'A student can study at more than one campus, for example 4 weeks EOP, then 4 weeks Sparta, then 4 weeks City. In Student Registration, tap “Add another campus after this”. Each part starts the Monday after the one before, and beds, age and nationality are checked for every part. BECI approves the whole plan together and sends one invoice with the registration fee once.', ok: has('register') || has('approvals') },
+  { d: '2026-12-18', t: 'Only agents and sales managers register students', p: 'Student Registration is now for agents and sales managers. Other accounts still see Room Check, quotations and approvals.', ok: ROLE !== 'student' },
   { d: '2026-12-18', t: 'One nationality per room (EOP and Sparta)', p: 'Students of the same nationality never share a room. If a room type is full for that nationality, registration shows it and suggests the first start date that works.', ok: has('register') || has('approvals') || ROLE === 'super' },
   { d: '2026-12-18', t: 'Sparta Campus: ages 18–39', p: 'The registration form shows the student\'s age from the birthday and blocks Sparta when the age (on the start date) is under 18 or over 39.', ok: has('register') || has('approvals') },
   { d: '2026-12-17', t: 'Logs', p: 'See everything that happens: who, what, when, IP address and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },

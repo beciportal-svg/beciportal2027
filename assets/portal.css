@@ -1086,3 +1086,30 @@ tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .agegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .agec{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px;border:1px solid var(--line);border-radius:14px}.agec>b{grid-column:1/-1}
 .mixsw{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;cursor:pointer;margin-top:4px}.ageban .b{justify-self:start;margin-top:6px;padding:7px 14px;font-size:13px}
+
+/* ---- study plan: more campuses one after another ---- */
+.addleg{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:12px 14px;border:1.5px dashed var(--line);border-radius:14px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
+.addleg:hover{border-color:var(--g);background:color-mix(in srgb,var(--g) 6%,transparent)}
+.addleg>span:first-child{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:color-mix(in srgb,var(--g) 14%,transparent);color:var(--g);font-size:18px;font-weight:700}
+.addleg small{display:block;opacity:.65;font-size:12px;margin-top:2px}
+.addleg[hidden]{display:none}
+.leg{position:relative;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--g) 3%,transparent);animation:legin .35s cubic-bezier(.2,.8,.2,1)}
+.leg::before{content:"";position:absolute;left:22px;top:-15px;height:14px;border-left:2px dotted var(--line)}
+@keyframes legin{from{opacity:0;transform:translateY(-6px)}}
+.legh{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin-bottom:10px;padding-right:36px}
+.legn{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--g);color:#fff}
+.legh small{opacity:.6;font-size:12px}
+.legx{position:absolute;right:10px;top:10px}
+.legst{margin:8px 0 0;font-size:13px}.legst .bad{color:var(--red)}.legst .good{color:var(--g)}
+.legnote{margin-top:12px}
+.plan{margin:8px 0 6px;display:grid;gap:8px}
+.pl{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.pl.bad{outline:1.5px solid var(--red)}
+.pl small{display:block;opacity:.65;font-size:12px;margin-top:1px}
+.pl>div{flex:1;min-width:0}
+.pld{width:10px;height:10px;border-radius:50%;flex:none;background:var(--cc)}
+.plp{white-space:nowrap}
+.partb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--g) 14%,transparent);color:var(--g);white-space:nowrap}
+.parts{display:grid;gap:6px;margin:6px 0 12px}
+@media (max-width:600px){.leg .fg{grid-template-columns:1fr}}
+.leg .pick{margin-bottom:12px}

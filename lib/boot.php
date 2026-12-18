@@ -139,7 +139,7 @@ function nat_message(string $campus, array $c): string {
 const INDEXES = [
     ['students', 'st_agency', 'agency_id, status'], ['students', 'st_rooms', 'campus, room_type_id, status, start_date, end_date'],
     ['students', 'st_status', 'status, start_date'], ['students', 'st_end', 'status, end_date'], ['students', 'st_created', 'created_at'],
-    ['students', 'st_name', 'name'], ['students', 'st_educare', 'educare_id'],
+    ['students', 'st_name', 'name'], ['students', 'st_plan', 'plan, part'], ['students', 'st_educare', 'educare_id'],
     ['invoices', 'inv_agency', 'agency_id, status'], ['invoices', 'inv_student', 'student_id'], ['invoices', 'inv_status', 'status, due_date'],
     ['holds', 'hd_rooms', 'campus, room_type_id, status'], ['holds', 'hd_expire', 'status, expires_at'],
     ['quotes', 'q_agency', 'agency_id'], ['documents', 'doc_student', 'student_id'], ['users', 'u_agency', 'agency_id'],
@@ -288,7 +288,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 10) return;
+    if ($ver >= 11) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -301,7 +301,8 @@ function ensure_schema(): void {
     if ($ver < 8) db()->exec("CREATE TABLE IF NOT EXISTS tokens (id $id, user_id $ref NOT NULL, selector VARCHAR(32) NOT NULL UNIQUE, vhash VARCHAR(64) NOT NULL, uv INT NOT NULL DEFAULT 1, ua VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, last_used DATETIME NULL)$t");
     if ($ver < 9) { if ($sqlite) foreach (['st_agency', 'st_rooms', 'inv_agency', 'hd_rooms'] as $old) db()->exec("DROP INDEX IF EXISTS $old"); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
     if ($ver < 10) { foreach ([['name', 'VARCHAR(120) NULL'], ['ip', 'VARCHAR(64) NULL'], ['ua', 'VARCHAR(80) NULL']] as [$c, $ty]) add_col(db(), $sqlite, 'activity', $c, $ty); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
-    setting_set('schema', '10');
+    if ($ver < 11) { add_col(db(), $sqlite, 'students', 'plan', 'VARCHAR(20) NULL'); add_col(db(), $sqlite, 'students', 'part', 'INT NULL'); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
+    setting_set('schema', '11');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
@@ -312,10 +313,10 @@ function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): vo
 const PAGES = ['logs' => 'Logs', 'approvals' => 'Approvals', 'students' => 'Student List', 'invoices' => 'Invoices', 'agencies' => 'Agencies', 'rooms' => 'Room Check', 'quote' => 'Quotation', 'register' => 'Registration', 'setup' => 'Admin Setup', 'users' => 'Users & Roles'];
 const ROLE_PAGES = [
     'super' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users', 'logs'],
-    'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
-    'vp' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
+    'vp' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
     'sales' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
-    'director' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'director' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
     'marketing' => ['approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
     'agent' => ['quote', 'rooms', 'register', 'students', 'invoices'],
     'student' => [],
@@ -416,14 +417,23 @@ function educare_sync(): array {
 }
 
 /* ---------- invoice: made automatically when a registration is approved ---------- */
+/* one invoice per registration. A study plan over several campuses gets ONE invoice (on its first part),
+   with tuition and accommodation lines for every part and the registration fee once. */
 function make_invoice(int $sid): int {
-    $s = one('SELECT s.*, c.name AS course, r.name AS room, r.building AS bld FROM students s JOIN courses c ON c.id = s.course_id JOIN room_types r ON r.id = s.room_type_id WHERE s.id = ?', [$sid]);
-    $p = price((int)$s['course_id'], (int)$s['room_type_id'], (int)$s['weeks']);
-    $lines = [
-        ["Tuition: {$s['course']} ({$s['weeks']} weeks)", $p['tuition']],
-        ["Accommodation: " . ($s['campus'] === 'EOP' && $s['bld'] ? str_replace('EOP ', '', $s['bld']) . ' · ' : '') . "{$s['room']}, {$s['campus']} Campus ({$s['weeks']} weeks)", $p['room']],
-        ['Registration fee (one-time)', $p['fee']],
-    ];
+    $Q = 'SELECT s.*, c.name AS course, r.name AS room, r.building AS bld FROM students s JOIN courses c ON c.id = s.course_id JOIN room_types r ON r.id = s.room_type_id';
+    $s = one("$Q WHERE s.id = ?", [$sid]);
+    $parts = !empty($s['plan']) ? all("$Q WHERE s.plan = ? AND s.status <> 'rejected' ORDER BY s.part, s.start_date", [$s['plan']]) : [$s];
+    if (count($parts) > 1) { $s = $parts[0]; $sid = (int)$s['id']; if ($x = val('SELECT id FROM invoices WHERE student_id = ?', [$sid])) return (int)$x; }
+    $lines = []; $sum = 0; $fee = 0; $multi = count($parts) > 1;
+    foreach ($parts as $i => $x) {
+        $p = price((int)$x['course_id'], (int)$x['room_type_id'], (int)$x['weeks']); $fee = $p['fee'];
+        $tag = $multi ? 'Part ' . ($i + 1) . ' · ' : '';
+        $lines[] = ["{$tag}Tuition: {$x['course']}, {$x['campus']} Campus ({$x['weeks']} weeks)", $p['tuition']];
+        $lines[] = ["{$tag}Accommodation: " . ($x['campus'] === 'EOP' && $x['bld'] ? str_replace('EOP ', '', $x['bld']) . ' · ' : '') . "{$x['room']}, {$x['campus']} Campus ({$x['weeks']} weeks)", $p['room']];
+        $sum += $p['tuition'] + $p['room'];
+    }
+    $lines[] = ['Registration fee (one-time)', $fee];
+    $p = ['per' => $sum + $fee];
     $due = date('Y-m-d', strtotime($s['start_date'] . ' -14 days'));
     if ($due < date('Y-m-d', strtotime('+7 days'))) $due = date('Y-m-d', strtotime('+7 days'));
     q('INSERT INTO invoices (no, student_id, agency_id, issue_date, due_date, total, status, lines_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
