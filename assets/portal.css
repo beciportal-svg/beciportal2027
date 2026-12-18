@@ -1209,3 +1209,10 @@ tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 @media (max-width:480px){#gtab{display:flex;width:100%}#gtab button{flex:1;padding-left:6px;padding-right:6px;font-size:13px;white-space:nowrap}#gtab em{margin-left:3px}}
 @media (max-width:480px){#gtab em{display:none}}
 #rgf .fs + .fs{margin-top:26px}
+.note-pop.lk{cursor:pointer}
+.bdtip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-2px 0 12px;padding:10px 14px;border:1px dashed color-mix(in srgb,var(--g) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--g) 5%,transparent);font-size:13.5px}
+.bdtip span{flex:1;min-width:220px}
+.rsr{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.rsr small{display:block;color:var(--soft);font-size:12px}
+.rsn{display:flex;flex-wrap:wrap;gap:5px}
+.rsn span{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:8px;background:var(--chip);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}

@@ -61,7 +61,7 @@ const ACTION_PAGES = [
     'decide' => ['approvals', 'students'], 'agency_decide' => ['approvals', 'agencies'], 'agency_save' => ['agencies'], 'import_csv' => ['agencies'], 'csv_template' => ['agencies'],
     'students' => ['students', 'approvals'], 'student' => ['students', 'approvals', 'invoices', 'rooms'], 'doc' => ['students', 'approvals'],
     'invoices' => ['invoices'], 'invoice_paid' => ['invoices'],
-    'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'room_labels' => ['rooms'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
+    'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'room_labels' => ['rooms'], 'rooms_sheet' => ['setup'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
     'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
     'register' => ['register'],
     'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
@@ -320,7 +320,29 @@ case 'board_csv':
         exit;
     }
     session_write_close();
-    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'labels_set' => array_values(array_map(fn($t) => (int)$t['id'], array_filter($types, fn($t) => trim((string)$t['labels']) !== ''))), 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
+    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'is_super' => $m['role'] === 'super', 'labels_set' => array_values(array_map(fn($t) => (int)$t['id'], array_filter($types, fn($t) => trim((string)$t['labels']) !== ''))), 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
+
+case 'rooms_sheet':   // see (do = '') or apply (do = 'apply') the room list from the BECI room sheet
+    $m = need('super');
+    require_once __DIR__ . '/lib/roomsheet.php';
+    $norm = fn($x) => strtolower(preg_replace('/[^a-z]/i', '', (string)$x));
+    $plan = [];
+    foreach (ROOM_SHEET as [$c, $bld, $name, $cap, $rooms]) {
+        $t = null; foreach (all('SELECT * FROM room_types WHERE campus = ?', [$c]) as $x) if ($norm($x['name']) === $norm($name) && $norm($x['building']) === $norm($bld)) { $t = $x; break; }
+        $plan[] = ['campus' => $c, 'building' => $bld, 'name' => $name, 'cap' => $cap, 'rooms' => array_keys($rooms), 'g' => array_values($rooms), 'id' => $t ? (int)$t['id'] : null, 'was' => $t ? (int)$t['rooms'] : null, 'cap_was' => $t ? (int)$t['cap'] : null];
+    }
+    if (str('do') !== 'apply') out(['plan' => $plan]);
+    db()->beginTransaction();
+    foreach ($plan as $p) {
+        $labels = implode(', ', array_map('strval', $p['rooms'])); $gs = implode(',', $p['g']);
+        if ($p['id']) q('UPDATE room_types SET cap = ?, rooms = ?, labels = ?, genders = ?, active = 1 WHERE id = ?', [$p['cap'], count($p['rooms']), $labels, $gs, $p['id']]);
+        else q('INSERT INTO room_types (campus, building, name, cap, price_week, rooms, labels, genders, active, sort) VALUES (?,?,?,?,0,?,?,?,1,?)', [$p['campus'], $p['building'], $p['name'], $p['cap'], count($p['rooms']), $labels, $gs, (int)val('SELECT COALESCE(MAX(sort),0)+1 FROM room_types')]);
+    }
+    /* students not yet arrived get placed again into the real rooms */
+    q("UPDATE students SET bed = NULL, bed_lock = 0 WHERE start_date > ? AND campus IN ('EOP','City')", [today()]);
+    db()->commit();
+    logit('setup', 'room list applied from the room sheet (' . count($plan) . ' room types)');
+    out(['msg' => 'Room list applied: ' . array_sum(array_map(fn($p) => count($p['rooms']), $plan)) . ' rooms in ' . count($plan) . ' room types']);
 
 case 'room_labels':   // the real room numbers of a room type (202, 203 …)
     $m = need('super', 'sales', 'director', 'president', 'vp');

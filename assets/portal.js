@@ -48,7 +48,7 @@ function notify(title, text = '', kind = 'ok', link = '') {
   let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
   const key = kind + '|' + title + '|' + text;
   [...box.children].forEach(o => { if (o.dataset.key === key && o._close) o._close(true); });
-  const n = document.createElement(link ? 'a' : 'div'); n.className = 'note-pop ' + kind + (text ? '' : ' one'); n.dataset.key = key; if (link) n.href = link;
+  const n = document.createElement('div'); n.className = 'note-pop ' + kind + (text ? '' : ' one') + (link ? ' lk' : ''); n.dataset.key = key; if (link) { n.tabIndex = 0; }
   n.setAttribute('role', kind === 'err' ? 'alert' : 'status');
   n.innerHTML = `<i aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${NICON[kind] || NICON.info}</svg></i><span class="nt"><b></b>${text ? '<small></small>' : ''}${link ? '<em>Tap to open ›</em>' : ''}</span><button type="button" class="nx" aria-label="Close">×</button><span class="np" aria-hidden="true"></span>`;
   n.querySelector('b').textContent = title; if (text) n.querySelector('small').textContent = text;
@@ -61,7 +61,9 @@ function notify(title, text = '', kind = 'ok', link = '') {
   const pause = () => { if (gone || !started) return; clearTimeout(t); left = Math.max(800, left - (Date.now() - started)); const k = left / total; bar.style.transition = 'none'; bar.style.transform = `scaleX(${k})`; started = 0; };
   const hard = setTimeout(close, 15000);
   n.querySelector('.nx').onclick = e => { e.preventDefault(); e.stopPropagation(); close(); };
-  if (link) n.addEventListener('click', () => setTimeout(close, 50));
+  /* the ✕ only closes; anywhere else on a popup with a link opens the page */
+  if (link) { const open = e => { if (e.target.closest('.nx')) return; close(true); navTo(link.replace(/^#/, '')); };
+    n.addEventListener('click', open); n.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('.nx')) open(e); }); }
   n.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pause(); });
   n.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !gone) { left = Math.max(left, 1500); run(); } });
   box.prepend(n);
@@ -103,7 +105,7 @@ const P = { logs: '<path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1
 const ic = (n, cls = 'ni') => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
 
 /* ---------- who can see what ---------- */
-const NAMES = { logs: 'Logs', profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
+const NAMES = { board: 'Comprehensive view', logs: 'Logs', profile: 'My Profile', guide: 'Guide', schedule: 'My Schedule', attendance: 'Attendance', level: 'My Level', reports: 'Reports', exams: 'Exams', certs: 'Certificates', home: 'Dashboard', quote: 'Quotation', rooms: 'Room Check', register: 'Registration', students: 'Student List', invoices: 'Invoices', approvals: 'Approvals', agencies: 'Agencies', setup: 'Admin Setup', users: 'Users & Roles' };
 const BAN = { schedule: 'eop', attendance: 'sparta', level: 'city', reports: 'eop', exams: 'sparta', certs: 'city', home: 'city', quote: 'eop', rooms: 'city', register: 'sparta', students: 'eop', invoices: 'city', approvals: 'sparta', agencies: 'eop', setup: 'city', users: 'sparta' };
 /* BECI staff who can approve, hold rooms and mark invoices (Marketing Manager only looks) */
 const MYC = () => (ME && ME.countries) || [];
@@ -189,7 +191,7 @@ function route() {
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === k));
-  document.title = NAMES[k] + ' · BECI Integrated System';
+  document.title = (NAMES[k] || 'BECI') + ' · BECI Integrated System';
   ENTER = true; navPill();
   /* keep the old page (dimmed) while the new one loads; a placeholder appears only if loading is slow */
   view.classList.add('busy'); clearTimeout(SKT);
@@ -676,7 +678,7 @@ SCREENS.board = async () => {
     <div class="bdnav"><button class="b" type="button" data-sh="-4" aria-label="Earlier weeks">‹</button><button class="b" type="button" data-sh="0">This week</button><button class="b" type="button" data-sh="4" aria-label="Later weeks">›</button></div>
     <select id="bdW" aria-label="Weeks shown">${opts([8, 12, 16, 26].map(w => [w, w + ' weeks']), BD.weeks)}</select>
     <label class="search">${ic('search', '')}<input type="search" id="bdQ" placeholder="Find a student, nationality or agency" value="${esc(BD.q)}"></label></div>
-  <div class="bdleg"><span><i class="lg ok"></i>Confirmed</span><span><i class="lg pend"></i>Waiting for approval</span><span><i class="lg now"></i>This week</span><b id="bdSum"></b></div>
+  <div class="bdleg"><span><i class="lg ok"></i>Confirmed</span><span><i class="lg pend"></i>Waiting for approval</span><span><i class="lg now"></i>This week</span><b id="bdSum"></b></div><div id="bdSheetTip"></div>
   <section class="card bdcard cz-${esc(BD.campus)}" id="bdCard"><div id="bdOut"><div class="sk"></div></div></section>`);
   const out = $('#bdOut'); let D = null, seq = 0;
   const draw = () => {
@@ -705,7 +707,9 @@ SCREENS.board = async () => {
     if (q) out.querySelector('.bb.hit')?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
   };
   const load = async () => { const my = ++seq;
-    try { const d = await api('board', { campus: BD.campus, from: BD.from, weeks: BD.weeks }); if (my !== seq || !$('#bdOut')) return; D = d; BD.from = d.from; draw(); }
+    try { const d = await api('board', { campus: BD.campus, from: BD.from, weeks: BD.weeks }); if (my !== seq || !$('#bdOut')) return; D = d; BD.from = d.from; draw();
+      const tip = $('#bdSheetTip'); if (tip) tip.innerHTML = d.is_super ? `<div class="bdtip"><span>📋 <b>Room list from the room sheet</b> – real room numbers, room types and male / female floors for EOP and City.</span><button class="b" type="button" id="bdSheet">See and apply</button></div>` : '';
+      $('#bdSheet')?.addEventListener('click', sheetRooms); }
     catch (e) { if ($('#bdOut')) out.innerHTML = `<p class="note">${esc(e.message)}</p>`; } };
   $('#bdBack').onclick = () => navTo('rooms');
   $('#bdCsv').onclick = () => { location.href = 'api.php?' + new URLSearchParams({ a: 'board_csv', campus: BD.campus, from: BD.from, weeks: BD.weeks }); };
@@ -717,6 +721,17 @@ SCREENS.board = async () => {
     const b = e.target.closest('[data-bs]'); if (!b || !D) return;
     let s, t; D.types.forEach(x => [...x.rooms, { no: null, stays: x.loose }].forEach(r => r.stays.forEach(y => { if (y.id === +b.dataset.bs) { s = { ...y, room: r.no }; t = x; } })));
     if (s) bedSheet(s, t); });
+  const sheetRooms = async () => {
+    let d; try { d = await api('rooms_sheet', {}); } catch (e) { toast(e.message, 'err'); return; }
+    const gl = g => g === 'M' ? '<i class="gtag M">♂</i>' : g === 'F' ? '<i class="gtag F">♀</i>' : '';
+    const byC = {}; d.plan.forEach(p => (byC[p.campus] = byC[p.campus] || []).push(p));
+    const el = sheet('Room list from the room sheet', `<p class="note" style="margin-top:0">This sets the real rooms of EOP (Dormitories and Mansion) and City from the room sheet. Prices stay the same. Students who have not arrived yet are placed again into these rooms. Sparta is not in the sheet with room types, so it is not changed.</p>
+      ${Object.entries(byC).map(([c, L]) => `<h3 class="gh" style="margin:14px 0 6px">${camp(c)} Campus</h3>${L.map(p => `<div class="rsr"><div><b>${esc((p.building ? p.building.replace(/^EOP /, '') + ' · ' : '') + p.name)}</b><small>${p.rooms.length} room${p.rooms.length === 1 ? '' : 's'} · ${p.cap} bed${p.cap === 1 ? '' : 's'} each${p.was !== null && (p.was !== p.rooms.length || p.cap_was !== p.cap) ? ` · now ${p.was} rooms${p.cap_was !== p.cap ? ', ' + p.cap_was + ' beds' : ''}` : p.id ? '' : ' · new room type'}</small></div>
+        <div class="rsn">${p.rooms.map((n, i) => `<span>${esc(n)}${gl(p.g[i])}</span>`).join('')}</div></div>`).join('')}`).join('')}
+      <p class="note">EOP Dormitories: 2nd floor male, 3rd and 4th floor female. Mansion: 5th floor male, 6th floor female, 7th floor anyone. City: rooms 719–721 are left out (VP room and staff offices in the sheet). You can change any room later with ✎ Edit room numbers.</p>`,
+      '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="rsGo">Apply room list</button>');
+    $('#rsGo', el).onclick = async () => { try { toast((await api('rooms_sheet', { do: 'apply' })).msg); closeSheet(); try { B = await api('me'); } catch (e2) {} load(); } catch (e) { toast(e.message, 'err'); } };
+  };
   const labelSheet = t => {
     const named = (D.labels_set || []).includes(t.id);
     const el = sheet(`Room numbers · ${t.name}`, `<p class="note" style="margin-top:0">${esc(D.campus)} Campus · ${t.rooms.length} rooms. Type the real number of each room, like on the door. Students stay in their room when you rename it.</p>
@@ -1474,6 +1489,8 @@ const APP_VER = RELEASES[0].v;
 const NEWS = () => [
   { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Real room numbers', p: 'Tap ✎ Add room numbers in the comprehensive view (or Admin setup › Rooms) and type 202, 203 … Students keep their room when you rename it.', ok: ['super', 'sales', 'director', 'president', 'vp'].includes(ROLE) },
+  { v: '1.6', k: 'new', t: 'Room list from the room sheet', p: 'In the comprehensive view, tap “See and apply” to use the real room numbers, room types and male / female floors of EOP and City from the room sheet.', ok: ROLE === 'super' },
+  { v: '1.6', k: 'fix', t: 'Notification ✕ only closes', p: 'Tapping ✕ on a notification closes it. Tap the message itself to open the page.', ok: true },
   { v: '1.6', k: 'better', t: 'No meal plan to choose', p: 'Registration no longer asks for a meal plan.', ok: has('register') },
   { v: '1.6', k: 'rule', t: 'Male and female rooms', p: 'Set each room to ♂ male, ♀ female or anyone (like the floors in the room sheet). Students only go to rooms of their gender, and a shared room never has male and female students at the same time.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'better', t: 'Smarter room placing', p: 'Students who have not arrived yet are arranged into the best rooms by themselves, so the nationality rule is kept without extra work. Students already staying, and anyone you moved by hand, keep their room.', ok: ROLE !== 'agent' && ROLE !== 'student' },
