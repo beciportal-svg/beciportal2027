@@ -1245,3 +1245,26 @@ tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .b.danger{color:var(--red);margin-right:auto}
 @media (max-width:700px){.bdrng{min-width:0;flex:1}.bdnav{grid-column:1/-1;display:flex}.bdtool{grid-template-columns:1fr}}
 body.hastab .tabbar{overflow:hidden;box-sizing:border-box;max-width:100vw}body.hastab .tabbar>*{flex:1 1 0;min-width:0}body.hastab .tabbar>* span,body.hastab .tabbar>* b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+/* ---- comprehensive view v2: calm and compact ---- */
+.bd{--cw:64px;--nw:96px}
+.bdh>.bdn{font-size:11px}
+.bdw>div{padding:6px 2px;text-align:center}
+.bdw b{font-size:13px;font-weight:700}
+.bdw small{display:block;height:14px;font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--soft)}
+.bdw .nm{border-left:1.5px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+.bdw .now b{color:var(--g)}
+.bdr .bdn{padding:0 12px;border-left:4px solid transparent}
+.bdr.gM .bdn{border-left-color:#3b82f6}.bdr.gF .bdn{border-left-color:#ec4899}
+.bdr .bdn b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.bdt{padding:2px 0}
+.lane{height:24px;margin:1px 0}
+.bb{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;padding:0 7px;border-radius:6px}
+.bb b{font-size:11.5px;font-weight:700}.bb span{font-size:10.5px;opacity:.8}
+.bdty .bdn{padding:8px 12px}
+.bdtn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bdtn b{font-size:14px}.bdtn small{font-size:12px;color:var(--soft)}
+.bdedit{margin-left:4px;padding:4px 12px;border-radius:99px;border:1.5px solid var(--g);background:transparent;color:var(--g);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.bdedit:hover{background:var(--g);color:#fff}
+.lg.gm{background:#3b82f6;width:5px;border-radius:2px}.lg.gf{background:#ec4899;width:5px;border-radius:2px}
+.bdtool select{min-width:0}
+@media (max-width:700px){.bd{--cw:52px;--nw:70px}.bdr .bdn{padding:0 8px}.bdty .bdn{max-width:calc(100vw - 40px)}}
