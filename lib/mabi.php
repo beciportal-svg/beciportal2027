@@ -63,6 +63,27 @@ function mabi_facts(array $m): array {
     return $f;
 }
 
+/* Mabi's greeting: what this account is and what needs it today */
+function mabi_today(array $m): array {
+    $ag = $m['role'] === 'agent'; $w = $ag ? 's.agency_id = ' . (int)$m['agency_id'] : '1=1'; $wi = $ag ? 'i.agency_id = ' . (int)$m['agency_id'] : '1=1'; $pg = my_pages($m); $L = [];
+    $pend = (int)val("SELECT COUNT(*) FROM students s WHERE $w AND s.status = 'pending'");
+    $arr = (int)val("SELECT COUNT(*) FROM students s WHERE $w AND s.status = 'confirmed' AND s.start_date BETWEEN ? AND ?", [today(), date('Y-m-d', strtotime('+14 days'))]);
+    $over = (int)val("SELECT COUNT(*) FROM invoices i WHERE $wi AND i.status <> 'paid' AND i.due_date < ?", [today()]);
+    $unp = (int)val("SELECT COUNT(*) FROM invoices i WHERE $wi AND i.status <> 'paid'");
+    if ($ag) {
+        if ($pend) $L[] = ["$pend of your registration" . ($pend === 1 ? ' is' : 's are') . ' waiting for BECI', 'students'];
+        if ($arr) $L[] = ["$arr of your students arrive in the next 14 days", 'students'];
+        if ($over) $L[] = ["$over invoice" . ($over === 1 ? ' is' : 's are') . ' past the due date', 'invoices']; elseif ($unp) $L[] = ["$unp invoice" . ($unp === 1 ? '' : 's') . ' not paid yet', 'invoices'];
+    } else {
+        if ($pend && in_array('approvals', $pg, true)) $L[] = ["$pend registration" . ($pend === 1 ? '' : 's') . ' to review', 'approvals'];
+        $agw = (int)val("SELECT COUNT(*) FROM agencies WHERE status = 'pending'"); if ($agw && in_array('approvals', $pg, true)) $L[] = ["$agw new agenc" . ($agw === 1 ? 'y' : 'ies') . ' waiting', 'approvals'];
+        if ($arr && in_array('students', $pg, true)) $L[] = ["$arr student" . ($arr === 1 ? '' : 's') . ' arriving in the next 14 days', 'students'];
+        if ($over && in_array('invoices', $pg, true)) $L[] = ["$over invoice" . ($over === 1 ? '' : 's') . ' past the due date', 'invoices'];
+        $h = (int)val("SELECT COUNT(*) FROM holds WHERE status = 'active' AND expires_at > ?", [now()]); if ($h && in_array('rooms', $pg, true)) $L[] = ["$h room hold" . ($h === 1 ? '' : 's') . ' open (24 h)', 'rooms'];
+    }
+    return ['role' => ($ag ? 'Agent · ' . ($m['agency_name'] ?? '') : (ROLES[$m['role']] ?? $m['role']) . ($m['role'] === 'director' && $m['campus'] ? ' · ' . $m['campus'] : '')), 'today' => $L];
+}
+
 /* free answers for the questions people ask most */
 function mabi_builtin(string $q, array $m): ?array {
     $q = mb_strtolower($q); $ag = $m['role'] === 'agent'; $w = $ag ? 's.agency_id = ' . (int)$m['agency_id'] : '1=1';

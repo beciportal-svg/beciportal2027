@@ -784,6 +784,7 @@ case 'setup_item':
 case 'mabi':
     $m = need();
     require_once __DIR__ . '/lib/mabi.php';
+    if (str('q') === '__today') out(mabi_today($m));
     $q = str('q', 1500); if ($q === '') fail('Ask me something.');
     session_write_close();
     if (empty($IN['smart']) && ($r = mabi_builtin($q, $m))) out($r + ['src' => 'data']);

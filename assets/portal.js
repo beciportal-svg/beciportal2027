@@ -1341,9 +1341,12 @@ function canList() {
 let MB_HIST = [];
 function mabiSheet() {
   const av = `<span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span>`;
-  const chips = ROLE === 'agent' ? ['Free beds next Monday', 'Prices at Sparta', 'My students arriving soon', 'Unpaid invoices', 'How do I register a student?', 'What can my account do?']
-    : ['Free beds at EOP next week', 'Waiting for approval', 'Arriving in the next 14 days', 'Unpaid invoices', 'Prices at City', 'What can my account do?'];
-  const el = sheet('Mabi', `<div class="mbch" id="mbCh"><div class="mbm bot">${av}<div class="mbb">Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜 Ask me about free beds, prices, approvals, arrivals, invoices – or how to do something here.</div></div></div>
+  /* suggestions only for the pages this account can use (Role access decides) */
+  const ag = ROLE === 'agent', C = ME.campus || 'EOP';
+  const chips = [has('approvals') && 'What is waiting for me?', has('rooms') && (ag ? 'Free beds next Monday' : `Free beds at ${C} next week`), has('quote') && (ag ? '8 weeks at Sparta – how much?' : 'Prices for 12 weeks at City'),
+    has('students') && (ag ? 'My students arriving soon' : 'Arriving in the next 14 days'), has('invoices') && 'Unpaid invoices', has('register') && 'How do I register a student?',
+    has('setup') && 'How do I change prices?', ROLE === 'super' && 'How do I add an account?', 'What can my account do?'].filter(Boolean);
+  const el = sheet('Mabi', `<div class="mbch" id="mbCh"><div class="mbm bot">${av}<div class="mbb" id="mbHi">Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜, your helper. <span class="mbdots"><i></i><i></i><i></i></span></div></div></div>
     <div class="mbchips" id="mbChips">${chips.map(c => `<button type="button" class="chipb">${esc(c)}</button>`).join('')}</div>`,
     `<form class="mbin" id="mbIn"><input type="text" id="mbQ" placeholder="Ask Mabi…" autocomplete="off" maxlength="600" aria-label="Ask Mabi"><button class="b p" type="submit" aria-label="Send">➤</button></form>`);
   el.classList.add('mbsheet');
@@ -1363,14 +1366,25 @@ function mabiSheet() {
     let best = null, sc = 0; TUTS().forEach(x => { const hay = (x.t + ' ' + x.sub + ' ' + x.steps.map(s => s.join(' ')).join(' ')).toLowerCase(); const n = words.filter(w => hay.includes(w)).length + words.filter(w => x.t.toLowerCase().includes(w)).length * 2; if (n > sc) { sc = n; best = x; } });
     if (!best || sc < 2) return null;
     return `<b>${esc(best.t)}</b><ol>${best.steps.map(([a, b]) => `<li><b>${esc(a)}</b> – ${b.replace(/<[^>]+>/g, '')}</li>`).join('')}</ol><button type="button" class="lnk mbgo" data-go="guide">Open the Guide ›</button>`; };
+  /* "open invoices", "go to room check", "register a student" → a button straight to that page */
+  const PG = { register: /regist/, quote: /quot/, approvals: /approv/, invoices: /invoice/, agencies: /agenc/, setup: /rooms & prices|prices?\b|setup|settings/, rooms: /room check|rooms\b|beds?\b|comprehensive/, users: /users?|accounts?|roles?/, logs: /\blogs?\b/, guide: /guide|tutorial|what.?s new/, profile: /profile|password|photo/, students: /students?\b|student list/ };
+  const openIntent = q => { const t = q.toLowerCase(); const m = t.match(/^(open|go to|show me|take me to|i want to)\s+(.+)/) || (/^(register|make a quotation|new quotation)/.test(t) ? [0, 0, t] : null); if (!m) return null;
+    const k = Object.keys(PG).find(k => PG[k].test(m[2]) && (k === 'guide' || k === 'profile' || has(k))); if (!k) return null;
+    return `Sure – <button type="button" class="lnk mbgo" data-go="${k}">Open ${esc(NAMES[k] || k)} ›</button>`; };
   const ask = async q => { q = q.trim(); if (!q) return; add('me', esc(q)); qi.value = '';
+    if (/^(help|hi|hello|hey|what can you do\??)$/i.test(q)) { add('bot', `I can help with:<ul>${['free beds on any date (“free beds at Sparta on jan 11”)', 'prices and totals (“12 weeks at City”)', has('approvals') ? 'what is waiting for approval' : '', 'who is arriving', has('invoices') ? 'unpaid invoices' : '', '“how do I …” for anything in the system', 'opening a page (“open invoices”)'].filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`); return; }
+    const o = openIntent(q); if (o) { add('bot', o); return; }
     const g = guide(q); if (g) { add('bot', g); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: '(answered from the Guide)' }); return; }
     const wait = add('bot', '<span class="mbdots"><i></i><i></i><i></i></span>');
     try { const r = await api('mabi', { q, hist: MB_HIST.slice(-6) }); wait.querySelector('.mbb').innerHTML = answer(r); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: r.text || '' }); MB_HIST = MB_HIST.slice(-12); }
     catch (e) { wait.querySelector('.mbb').textContent = e.message; } };
+  api('mabi', { q: '__today' }).then(t => { const hi = $('#mbHi', el); if (!hi) return;
+    hi.innerHTML = `Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜, your helper. You are signed in as <b>${esc(t.role)}</b>.`
+      + (t.today.length ? `<div class="mbtd"><b>Today</b>${t.today.map(([x, go]) => `<button type="button" class="mbti" data-go="${go}">${esc(x)} ›</button>`).join('')}</div>` : '<div class="mbtd">Nothing is waiting for you today ✓</div>')
+      + '<div style="margin-top:6px">Ask me anything about the system, or tap a question below.</div>'; }).catch(() => { const hi = $('#mbHi', el); if (hi) hi.innerHTML = "Hi! I'm Mabi 🦜 Ask me about beds, prices, approvals, arrivals, invoices – or how to do something here."; });
   $('#mbIn', el).addEventListener('submit', e => { e.preventDefault(); ask(qi.value); });
   $('#mbChips', el).addEventListener('click', e => { const b = e.target.closest('.chipb'); if (b) ask(b.textContent); });
-  ch.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeSheet(); navTo(g.dataset.go === 'guide' ? 'guide' : g.dataset.go); } });
+  ch.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeSheet(); setTimeout(() => navTo(g.dataset.go), 200); } });
   if (matchMedia('(pointer:fine)').matches) setTimeout(() => qi.focus(), 300);
 }
 function helpSheet() {
@@ -1627,7 +1641,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
-  { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right and ask: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
+  { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right. He greets you with what needs you today, shows questions for your account, opens pages for you (“open invoices”), and answers: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Smart Mabi (optional)', p: 'Rooms & Prices › Smart Mabi: add a free Groq key or a Claude key, and Mabi answers any other question too – only from the system’s data, with daily limits.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Role access', p: 'Users & Roles › Role access: switch a page on or off for every account of a role at once – for example Registration for all Campus Directors.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Quotations over more campuses', p: 'In Quotation, tap “Add another campus after this” – like in Registration. The PDF and email show every part with the registration fee once, and “Register” takes all campuses along.', ok: has('quote') },
