@@ -288,7 +288,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 14) return;
+    if ($ver >= 15) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -305,7 +305,8 @@ function ensure_schema(): void {
     if ($ver < 12) { add_col(db(), $sqlite, 'room_types', 'labels', 'TEXT NULL'); add_col(db(), $sqlite, 'students', 'bed', 'VARCHAR(30) NULL'); }
     if ($ver < 13) add_col(db(), $sqlite, 'students', 'bed_lock', 'SMALLINT NOT NULL DEFAULT 0');
     if ($ver < 14) add_col(db(), $sqlite, 'room_types', 'genders', 'TEXT NULL');
-    setting_set('schema', '14');
+    if ($ver < 15) add_col(db(), $sqlite, 'quotes', 'legs', 'TEXT NULL');
+    setting_set('schema', '15');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)

@@ -1268,3 +1268,16 @@ body.hastab .tabbar{overflow:hidden;box-sizing:border-box;max-width:100vw}body.h
 .lg.gm{background:#3b82f6;width:5px;border-radius:2px}.lg.gf{background:#ec4899;width:5px;border-radius:2px}
 .bdtool select{min-width:0}
 @media (max-width:700px){.bd{--cw:52px;--nw:70px}.bdr .bdn{padding:0 8px}.bdty .bdn{max-width:calc(100vw - 40px)}}
+/* ---- Prices tab ---- */
+.prgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:start}
+.prc{padding:16px 18px}
+.prc h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prc h3 small{font-weight:500;color:var(--soft);font-size:12px}
+.pzlock{font-style:normal;font-size:12px;color:var(--soft);font-weight:600;margin-left:auto}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.prow span{min-width:0}.prow b{display:block;font-size:14px}.prow small{display:block;color:var(--soft);font-size:12px}
+.pz{display:flex;align-items:center;gap:4px;flex:none;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;font-weight:700;color:var(--soft)}
+.pz input{width:84px;border:0;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:15px;padding:8px 0;text-align:right;outline:0}
+.pz:focus-within{border-color:var(--g);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 18%,transparent)}
+.pz.ro{border-color:transparent;opacity:.7}
+@media (max-width:600px){.prgrid{grid-template-columns:1fr}}

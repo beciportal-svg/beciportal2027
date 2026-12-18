@@ -64,7 +64,7 @@ const ACTION_PAGES = [
     'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'room_labels' => ['rooms'], 'rooms_sheet' => ['setup'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
     'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
     'register' => ['register'],
-    'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
+    'setup' => ['setup'], 'setup_item' => ['setup'], 'price_set' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
     'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
 ];
@@ -231,9 +231,12 @@ case 'quote_save':
     $pc = !$mix && str('nationality') !== '' ? place_check($campus, $room, $start, $weeks, str('nationality', 60), int_('skip'), str('gender', 1)) : null;
     if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks), 'mix' => $mix ? ['msg' => nat_message($campus, $mix), 'next' => $mix['next'], 'count' => $mix['count'], 'rooms' => $mix['rooms']] : ($pc ? ['msg' => $pc, 'next' => null] : null)]);
     if ($m['role'] !== 'agent') fail('Only agents save quotations.');
+    require_once __DIR__ . '/lib/quote.php';
+    $qb = quote_build(['campus' => $campus, 'course' => $course, 'room' => $room, 'start' => $start, 'weeks' => $weeks, 'students' => $n, 'legs' => $IN['legs'] ?? ''], $m);
+    if (is_string($qb)) fail($qb);
     $no = next_no('Q');
-    q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-        [$no, $m['agency_id'], $m['id'], $campus, $course, $room, $start, $weeks, $n, $pr['total'], now()]);
+    q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, legs, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$no, $m['agency_id'], $m['id'], $campus, $course, $room, $start, $weeks, $n, $qb['price']['total'], $qb['legs'] ?: null, now()]);
     logit('quote_save', $no);
     out(['no' => $no]);
 
@@ -776,6 +779,15 @@ case 'setup_item':
         out(['id' => $id]);
     }
     fail('Unknown item.');
+
+case 'price_set':   // one price: a course or a room type, USD per week (Prices tab)
+    $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');
+    $id = int_('id'); $wk = max(0, min(100000, round((float)($IN['wk'] ?? 0), 2)));
+    if (str('kind') === 'course') { $c = one('SELECT name FROM courses WHERE id = ?', [$id]); if (!$c) fail('Course not found.', 404);
+        q('UPDATE courses SET price_week = ? WHERE id = ?', [$wk, $id]); logit('price', "course {$c['name']} = $wk/week"); out(['ok' => true]); }
+    $r = one('SELECT campus, name, building FROM room_types WHERE id = ?', [$id]); if (!$r) fail('Room type not found.', 404);
+    if ($m['role'] === 'director' && $r['campus'] !== $m['campus']) fail("You set room prices for {$m['campus']} Campus only.", 403);
+    q('UPDATE room_types SET price_week = ? WHERE id = ?', [$wk, $id]); logit('price', "{$r['campus']} " . ($r['building'] ? "{$r['building']} · " : '') . "{$r['name']} = $wk/week"); out(['ok' => true]);
 
 case 'setup_remove':
     $m = need('super', 'sales', 'director', 'marketing');
