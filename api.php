@@ -64,7 +64,7 @@ const ACTION_PAGES = [
     'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'room_labels' => ['rooms'], 'rooms_sheet' => ['setup'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
     'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
     'register' => ['register'],
-    'setup' => ['setup'], 'setup_item' => ['setup'], 'price_set' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
+    'setup' => ['setup'], 'setup_item' => ['setup'], 'price_set' => ['setup'], 'mabi_cfg' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
     'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'role_pages' => ['users'], 'activity' => ['users'],
 ];
@@ -779,6 +779,37 @@ case 'setup_item':
         out(['id' => $id]);
     }
     fail('Unknown item.');
+
+/* ---------------- Mabi, the helper ---------------- */
+case 'mabi':
+    $m = need();
+    require_once __DIR__ . '/lib/mabi.php';
+    $q = str('q', 1500); if ($q === '') fail('Ask me something.');
+    session_write_close();
+    if (empty($IN['smart']) && ($r = mabi_builtin($q, $m))) out($r + ['src' => 'data']);
+    $hist = is_array($IN['hist'] ?? null) ? $IN['hist'] : [];
+    $r = mabi_ai($q, $m, $hist);
+    if (($r['err'] ?? '') === 'nokey') out(['text' => "I can answer questions about free beds, prices, approvals, arrivals and invoices – and \"how do I …\" questions from the Guide. Try one of the buttons below." . ($m['role'] === 'super' ? ' For any other question, add a Smart Mabi key in Rooms & Prices › Smart Mabi.' : ''), 'src' => 'help', 'smart' => false]);
+    if (($r['err'] ?? '') === 'ai') { logit('mabi_error', $r['detail']); out(['text' => 'Smart Mabi could not answer right now. Please try again in a moment, or ask me about beds, prices, approvals, arrivals or invoices.', 'src' => 'help']); }
+    logit('mabi', mb_substr($q, 0, 120));
+    out($r);
+
+case 'mabi_cfg':   // Super Admin: Smart Mabi settings (the key never comes back to the browser)
+    need('super');
+    require_once __DIR__ . '/lib/mabi.php';
+    $c = mabi_cfg();
+    if (str('do') === 'save') {
+        $p = str('provider'); if (in_array($p, ['groq', 'claude'], true)) $c['provider'] = $p;
+        if (array_key_exists('key', $IN) && trim((string)$IN['key']) !== '') $c['key'] = trim((string)$IN['key']);
+        if (!empty($IN['remove'])) $c['key'] = '';
+        $c['model'] = str('model', 80);
+        $c['team_day'] = max(10, min(5000, int_('team_day') ?: 300)); $c['user_day'] = max(5, min(1000, int_('user_day') ?: 40));
+        mabi_cfg_save($c); logit('setup', 'Smart Mabi settings saved (' . $c['provider'] . ($c['key'] ? ', key set' : ', no key') . ')');
+    }
+    if (str('do') === 'test') { $r = mabi_ai('Say hello in one short sentence and tell me how many room types there are.', need('super'));
+        if (isset($r['err'])) fail($r['err'] === 'nokey' ? 'Add a key first.' : 'The AI did not answer: ' . ($r['detail'] ?? '')); out(['msg' => 'Smart Mabi works ✓', 'answer' => $r['text']]); }
+    $f = UPLOADS . '/ai-use.json'; $use = is_file($f) ? (json_decode((string)file_get_contents($f), true) ?: []) : [];
+    out(['provider' => $c['provider'], 'has_key' => $c['key'] !== '', 'key_end' => $c['key'] !== '' ? substr($c['key'], -4) : '', 'model' => $c['model'], 'default_model' => mabi_model(['provider' => $c['provider'], 'model' => '']), 'team_day' => (int)$c['team_day'], 'user_day' => (int)$c['user_day'], 'used_today' => ($use['day'] ?? '') === today() ? (int)($use['team'] ?? 0) : 0]);
 
 case 'price_set':   // one price: a course or a room type, USD per week (Prices tab)
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');

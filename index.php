@@ -125,7 +125,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
   <main id="view" tabindex="-1"><div class="sk"></div><div class="sk"></div></main>
 </div></div>
 <nav class="tabbar" id="tabbar" aria-label="Quick sections"></nav>
-<button type="button" class="mbfab" id="mbFab" aria-label="Ask Mabi what your account can do"><span class="mbav"><?= $MABI ?></span></button>
+<button type="button" class="mbfab" id="mbFab" aria-label="Ask Mabi"><span class="mbav"><?= $MABI ?></span></button>
 <dialog id="dlg" class="sheet"><div id="dlgBody"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="assets/portal.js?v=<?= $v('portal.js') ?>"></script>

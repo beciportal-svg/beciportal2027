@@ -1004,7 +1004,7 @@ let SET_TAB = 'prices', SET_CAMP = 'EOP', SET_DIR_DONE = false;
 SCREENS.setup = async () => {
   const d = await api('setup');
   const PM = ROLE !== 'super';   // managers: prices only
-  const tabs = PM ? [['prices', 'Prices'], ...(['sales', 'director', 'marketing'].includes(ROLE) ? [['rooms', 'Rooms']] : [])] : [['prices', 'Prices'], ['rooms', 'Rooms'], ['courses', 'Courses'], ['fees', 'Fees & payment'], ['educare', 'EduCare link']];
+  const tabs = PM ? [['prices', 'Prices'], ...(['sales', 'director', 'marketing'].includes(ROLE) ? [['rooms', 'Rooms']] : [])] : [['prices', 'Prices'], ['rooms', 'Rooms'], ['courses', 'Courses'], ['fees', 'Fees & payment'], ['educare', 'EduCare link'], ['mabi', '🦜 Smart Mabi']];
   if (!tabs.some(t => t[0] === SET_TAB)) SET_TAB = 'prices';
   if (PM && SET_TAB === 'educare') SET_TAB = 'rooms';
   if (ROLE === 'director' && ME.campus && !SET_DIR_DONE) { SET_CAMP = ME.campus; SET_DIR_DONE = true; }
@@ -1024,7 +1024,7 @@ SCREENS.setup = async () => {
     if (!PM) return;
     $$('input,textarea,select', P).forEach(i => { const own = ROLE !== 'director' || !i.closest('.rtc') || SET_CAMP === ME.campus; i.disabled = !((i.dataset.f === 'wk' || i.id === 'fee') && own); });
     if (ROLE === 'director' && SET_TAB === 'rooms' && SET_CAMP !== ME.campus) P.insertAdjacentHTML('afterbegin', `<div class="pmnote">🔒 You set up rooms and prices for ${esc(ME.campus)} Campus. Other campuses are shown for reference.</div>`); };
-  const pane = () => { $('#spane').className = ''; ({ prices: prices, rooms: rooms, courses: courses, fees: fees, educare: educare })[SET_TAB](); lock(); };
+  const pane = () => { $('#spane').className = ''; ({ prices: prices, rooms: rooms, courses: courses, fees: fees, educare: educare, mabi: mabiPane })[SET_TAB](); lock(); };
   $('#stab').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_TAB = b.dataset.v; $$('#stab button').forEach(x => x.setAttribute('aria-pressed', x === b)); pane(); };
 
   /* ---- Rooms: one campus at a time, a card per room type, grouped by building ---- */
@@ -1100,6 +1100,24 @@ SCREENS.setup = async () => {
     $$('[data-pk]').forEach(i => i.oninput = () => { const list = i.dataset.pk === 'course' ? d.courses : d.rooms, x = list.find(y => String(y.id) === i.dataset.id); if (x) x.price_week = i.value;
       saveLater('p' + i.dataset.pk + i.dataset.id, () => api('price_set', { kind: i.dataset.pk, id: +i.dataset.id, wk: +i.value || 0 })); });
     $('#pzFee').oninput = () => { d.fee = $('#pzFee').value; saveLater('fee', () => api('setup_setting', { k: 'reg_fee', v: +d.fee || 0 })); };
+  }
+  /* ---- Smart Mabi: optional AI key (Super Admin) ---- */
+  async function mabiPane() {
+    const P = $('#spane'); P.innerHTML = '<div class="sk"></div>';
+    let c; try { c = await api('mabi_cfg', {}); } catch (e) { P.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+    P.innerHTML = `<section class="card" style="max-width:720px"><h2 style="margin:0 0 4px">🦜 Smart Mabi</h2>
+      <p class="note" style="margin:0 0 14px">Without a key, Mabi answers questions about free beds, prices, approvals, arrivals, invoices and the Guide – for free. With a key he also answers any other question, <b>only from the system's data</b> (agents only see their own agency). The key stays on this server and is never shown again.</p>
+      <div class="fg"><label class="f">AI service<select id="aiP">${opts([['groq', 'Groq – free plan (key from console.groq.com, starts with gsk_)'], ['claude', 'Claude by Anthropic – paid (key starts with sk-ant-)']], c.provider)}</select></label>
+        <label class="f">Key ${c.has_key ? `<span class="st ok">saved · ends with ${esc(c.key_end)}</span>` : '<span class="st off">no key yet</span>'}<input type="password" id="aiK" placeholder="${c.has_key ? 'Leave empty to keep the saved key' : 'Paste the key here'}" autocomplete="off"></label></div>
+      <div class="fg"><label class="f">Model <small class="note">(optional)</small><input type="text" id="aiM" value="${esc(c.model)}" placeholder="${esc(c.default_model)}"></label>
+        <label class="f">Questions per day – whole team<input type="number" id="aiT" min="10" max="5000" value="${c.team_day}"></label>
+        <label class="f">Questions per day – each person<input type="number" id="aiU" min="5" max="1000" value="${c.user_day}"></label></div>
+      <p class="note">Used today: ${c.used_today} of ${c.team_day}. The same question gets the saved answer for one day (free).</p>
+      <div class="acts"><button class="b p" type="button" id="aiSave">Save</button><button class="b" type="button" id="aiTest">Test Smart Mabi</button>${c.has_key ? '<button class="b danger" type="button" id="aiDel">Remove key</button>' : ''}</div><p id="aiOut" class="note"></p></section>`;
+    const body = extra => ({ do: 'save', provider: $('#aiP').value, key: $('#aiK').value, model: $('#aiM').value.trim(), team_day: +$('#aiT').value, user_day: +$('#aiU').value, ...extra });
+    $('#aiSave').onclick = async () => { try { await api('mabi_cfg', body()); toast('Smart Mabi saved'); mabiPane(); } catch (e) { toast(e.message, 'err'); } };
+    $('#aiTest').onclick = async () => { $('#aiOut').textContent = 'Asking…'; try { if ($('#aiK').value) await api('mabi_cfg', body()); const r = await api('mabi_cfg', { do: 'test' }); $('#aiOut').innerHTML = `<b>${esc(r.msg)}</b> “${esc(r.answer)}”`; } catch (e) { $('#aiOut').textContent = e.message; } };
+    $('#aiDel')?.addEventListener('click', async () => { if (!confirmTwice($('#aiDel'), 'Tap again to remove')) return; try { await api('mabi_cfg', body({ remove: 1 })); toast('Key removed'); mabiPane(); } catch (e) { toast(e.message, 'err'); } });
   }
   function fees() {
     $('#spane').innerHTML = `<section class="card"><div class="fg"><label class="f">Registration fee (USD, once per student)<label class="usd">$<input type="number" id="fee" min="0" value="${d.fee}"></label></label>
@@ -1319,8 +1337,44 @@ function canList() {
   const cant = { student: ['See other students', 'Change anything – your information comes from EduCare'], agent: ['See other agencies', 'Change prices or approve registrations'], sales: ['Change rooms or bank details', 'Add or remove accounts'], president: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], vp: ['Change rooms or bank details', 'Add or remove accounts (the Super Admin does this)'], marketing: ['Hold rooms or mark invoices paid', 'Change rooms, bank details or accounts'], director: ['Approve or hold rooms for other campuses', 'Approve agencies, change rooms or add accounts'], super: [] }[ROLE];
   return { can, cant };
 }
+/* ---------- Mabi: ask about beds, prices, approvals, arrivals, invoices and how-to (Smart Mabi answers the rest) ---------- */
+let MB_HIST = [];
+function mabiSheet() {
+  const av = `<span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span>`;
+  const chips = ROLE === 'agent' ? ['Free beds next Monday', 'Prices at Sparta', 'My students arriving soon', 'Unpaid invoices', 'How do I register a student?', 'What can my account do?']
+    : ['Free beds at EOP next week', 'Waiting for approval', 'Arriving in the next 14 days', 'Unpaid invoices', 'Prices at City', 'What can my account do?'];
+  const el = sheet('Mabi', `<div class="mbch" id="mbCh"><div class="mbm bot">${av}<div class="mbb">Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜 Ask me about free beds, prices, approvals, arrivals, invoices – or how to do something here.</div></div></div>
+    <div class="mbchips" id="mbChips">${chips.map(c => `<button type="button" class="chipb">${esc(c)}</button>`).join('')}</div>`,
+    `<form class="mbin" id="mbIn"><input type="text" id="mbQ" placeholder="Ask Mabi…" autocomplete="off" maxlength="600" aria-label="Ask Mabi"><button class="b p" type="submit" aria-label="Send">➤</button></form>`);
+  el.classList.add('mbsheet');
+  const ch = $('#mbCh', el), qi = $('#mbQ', el);
+  const add = (who, html) => { ch.insertAdjacentHTML('beforeend', `<div class="mbm ${who}">${who === 'bot' ? av : ''}<div class="mbb">${html}</div></div>`); ch.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' }); return ch.lastElementChild; };
+  const fmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => /^\s*[-•*]\s+/.test(l) ? `<li>${l.replace(/^\s*[-•*]\s+/, '')}</li>` : l).join('\n').replace(/(<li>.*?<\/li>\n?)+/gs, m => `<ul>${m.replace(/\n/g, '')}</ul>`).replace(/\n/g, '<br>');
+  const answer = r => { let h = fmt(r.text || '');
+    if (r.table && r.table.rows && r.table.rows.length) h += `<div class="mbt"><table><thead><tr>${r.table.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.table.rows.slice(0, 40).map(rw => `<tr>${rw.map(x => `<td>${esc(String(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    if (r.go && has(r.go[0])) h += `<button type="button" class="lnk mbgo" data-go="${esc(r.go[0])}">${esc(r.go[1])} ›</button>`;
+    if (r.src === 'ai') h += '<small class="mbsrc">✨ Smart Mabi · from the system\'s data</small>';
+    return h; };
+  /* "how do I …" and "what can my account do" are answered from the Guide, right here */
+  const guide = q => { const t = q.toLowerCase();
+    if (/what can (i|my account)|my access|my pages/.test(t)) { const { can, cant } = canList(); return `You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ME.roleName || ROLE)}</b>.<ul>${can.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${cant.length ? `<b>Not with this account</b><ul class="cant">${cant.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`; }
+    if (!/\b(how|where|can i|steps|tutorial|guide)\b/.test(t)) return null;
+    const words = t.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3 && !['how', 'where', 'what', 'with', 'this', 'that', 'there', 'student', 'students'].includes(w));
+    let best = null, sc = 0; TUTS().forEach(x => { const hay = (x.t + ' ' + x.sub + ' ' + x.steps.map(s => s.join(' ')).join(' ')).toLowerCase(); const n = words.filter(w => hay.includes(w)).length + words.filter(w => x.t.toLowerCase().includes(w)).length * 2; if (n > sc) { sc = n; best = x; } });
+    if (!best || sc < 2) return null;
+    return `<b>${esc(best.t)}</b><ol>${best.steps.map(([a, b]) => `<li><b>${esc(a)}</b> – ${b.replace(/<[^>]+>/g, '')}</li>`).join('')}</ol><button type="button" class="lnk mbgo" data-go="guide">Open the Guide ›</button>`; };
+  const ask = async q => { q = q.trim(); if (!q) return; add('me', esc(q)); qi.value = '';
+    const g = guide(q); if (g) { add('bot', g); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: '(answered from the Guide)' }); return; }
+    const wait = add('bot', '<span class="mbdots"><i></i><i></i><i></i></span>');
+    try { const r = await api('mabi', { q, hist: MB_HIST.slice(-6) }); wait.querySelector('.mbb').innerHTML = answer(r); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: r.text || '' }); MB_HIST = MB_HIST.slice(-12); }
+    catch (e) { wait.querySelector('.mbb').textContent = e.message; } };
+  $('#mbIn', el).addEventListener('submit', e => { e.preventDefault(); ask(qi.value); });
+  $('#mbChips', el).addEventListener('click', e => { const b = e.target.closest('.chipb'); if (b) ask(b.textContent); });
+  ch.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeSheet(); navTo(g.dataset.go === 'guide' ? 'guide' : g.dataset.go); } });
+  if (matchMedia('(pointer:fine)').matches) setTimeout(() => qi.focus(), 300);
+}
 function helpSheet() {
-  if (ROLE !== 'student') return navTo('guide?access');
+  if (ROLE !== 'student') return mabiSheet();
   const { can, cant } = canList();
   sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ROLE === 'student' ? 'Student' : ME.roleName)}</b>.</p></div>
     <ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${cant.length ? `<b style="font-size:14px">Not with this account</b><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -1573,6 +1627,8 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
+  { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right and ask: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
+  { v: '1.6', k: 'new', t: 'Smart Mabi (optional)', p: 'Rooms & Prices › Smart Mabi: add a free Groq key or a Claude key, and Mabi answers any other question too – only from the system’s data, with daily limits.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Role access', p: 'Users & Roles › Role access: switch a page on or off for every account of a role at once – for example Registration for all Campus Directors.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Quotations over more campuses', p: 'In Quotation, tap “Add another campus after this” – like in Registration. The PDF and email show every part with the registration fee once, and “Register” takes all campuses along.', ok: has('quote') },
   { v: '1.6', k: 'new', t: 'All prices on one page', p: 'Rooms & Prices › Prices: registration fee, every course and every room of each campus. Type a price and it saves by itself.', ok: (['sales', 'director', 'marketing', 'super'].includes(ROLE) || EXEC()) && has('setup') },
