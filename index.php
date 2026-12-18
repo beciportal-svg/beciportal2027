@@ -21,7 +21,9 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&display=swap">
 <link rel="stylesheet" href="assets/portal.css?v=<?= $v('portal.css') ?>">
-<script>try{var t=localStorage.getItem('bp_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<script>try{var t=localStorage.getItem('bp_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}
+/* html.lt = the page is in light mode right now (for the light sidebar and the black logo) */
+(function(){var r=document.documentElement,q=matchMedia('(prefers-color-scheme: dark)');function s(){var a=r.getAttribute('data-theme');r.classList.toggle('lt',a?a==='light':!q.matches)}s();try{q.addEventListener('change',s)}catch(e){q.addListener(s)}new MutationObserver(s).observe(r,{attributes:true,attributeFilter:['data-theme']})})();</script>
 </head>
 <body>
 <?php if (!$m): ?>
@@ -82,7 +84,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <?php else: ?>
 <div class="shell">
 <aside class="side" id="side" aria-label="Menu">
-  <div class="sbrand"><img src="assets/logo-light.webp" alt="Api Beci International Language Academy" width="120" height="72"><b>Integrated System</b><small></small></div>
+  <div class="sbrand"><img class="lgd" src="assets/logo-white.webp" alt="Beci" width="420" height="310"><img class="lgl" src="assets/logo-black.webp" alt="Beci" width="420" height="310"><b>Integrated System</b><small></small></div>
   <nav class="snav" id="nav" aria-label="Sections"></nav>
   <svg class="mtn" viewBox="0 0 260 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
 <linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6286"/><stop offset="1" stop-color="#163d5e"/></linearGradient>

@@ -1290,3 +1290,31 @@ body.hastab .tabbar{overflow:hidden;box-sizing:border-box;max-width:100vw}body.h
 .racrh .lnk{font-size:12px}
 .racp{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}
 .racp:first-of-type{border-top:0}
+
+/* ---- logo: white in dark mode, black in light mode ---- */
+.sbrand img.lgl{display:none}
+html.lt .sbrand img.lgd{display:none}html.lt .sbrand img.lgl{display:block}
+.sbrand img{width:112px;height:auto;margin-bottom:8px}
+
+/* ---- light mode: light sidebar ---- */
+html.lt .side{background:radial-gradient(120% 50% at 50% -10%,rgba(108,191,60,.14),transparent 60%),linear-gradient(180deg,#ffffff 0%,#f4f8f5 60%,#eaf3ee 100%);color:var(--ink);border-right:1px solid var(--line)}
+html.lt .side::before{opacity:0}
+html.lt .sbrand img{filter:none}
+html.lt .sbrand::after{background:linear-gradient(90deg,transparent,rgba(15,31,25,.12),transparent)}
+html.lt .sbrand small{opacity:1}
+html.lt .verp{border-color:var(--line);background:var(--chip);color:var(--soft)}
+html.lt .snav a{color:#2b3a33}
+html.lt .snav a:hover{background:rgba(15,31,25,.05);color:var(--ink)}
+html.lt .snav a::before{background:var(--g)}
+html.lt .snav a[aria-current=page]{color:#fff}
+html.lt .ssup{background:#fff;border-color:var(--line);color:var(--ink);box-shadow:0 4px 14px rgba(15,31,25,.06)}
+html.lt .ssup:hover{background:#f6faf7}
+/* daytime hills instead of the night sky */
+html.lt .mtn .stars,html.lt .mtn circle[cx="178"]{display:none}
+html.lt #h1 stop:first-child{stop-color:#e3f0e8}html.lt #h1 stop:last-child{stop-color:#d4e8db}
+html.lt #h2 stop:first-child{stop-color:#cfe5d7}html.lt #h2 stop:last-child{stop-color:#bfdcc9}
+html.lt #h3 stop:first-child{stop-color:#b5d8c1}html.lt #h3 stop:last-child{stop-color:#a3ceb1}
+html.lt #h4 stop:first-child{stop-color:#97c7a6}html.lt #h4 stop:last-child{stop-color:#86bd97}
+html.lt .mtn{opacity:.75}
+html.lt .mtn [fill="#1f4d70"]{fill:#b9d9c4}html.lt .mtn [fill="#143e5f"]{fill:#a6cfb4}html.lt .mtn [fill="#0c2d4a"]{fill:#93c3a3}html.lt .mtn [fill="#071d33"]{fill:#80b692}
+html.lt .mtn{opacity:.55}
