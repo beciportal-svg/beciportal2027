@@ -183,7 +183,7 @@ async function refreshCounts() {
 }
 function route() {
   let k = NAVV.split('?')[0];
-  if (k !== 'profile' && !MENU[ROLE].includes(k) && !(k === 'register' && CANREG())) k = 'home';
+  if (k !== 'profile' && !MENU[ROLE].includes(k) && !(k === 'register' && CANREG()) && !(k === 'board' && ROLE !== 'agent' && MENU[ROLE].includes('rooms'))) k = 'home';
   cur = k;
   if (dlg.open) dlg.close();
   $$('#nav a').forEach(a => a.dataset.n === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -404,7 +404,7 @@ const countUp = (el, to) => { const t0 = performance.now(), from = 0, dur = 700;
 SCREENS.rooms = async () => {
   const r = RS || { start: nextMonday(), weeks: 8 };
   const staff = ROLE !== 'agent';
-  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates.', ACTS() ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '') + `
+  paint(head('Room Check', staff ? 'Open beds at each campus. Hold beds for 24 hours – they become free again by themselves.' : 'Open beds at each campus for your dates.', (staff ? `<button class="b" type="button" id="boardGo">▦ Comprehensive view</button>` : '') + (ACTS() ? `<button class="b p" type="button" id="holdNew">${ic('rooms', '')}Hold a room</button>` : '')) + `
   <form class="card rcf" id="rf"><label class="f">Check-in date<input type="date" name="start" value="${esc(r.start < B.today ? nextMonday() : r.start)}" min="${esc(B.today)}"></label>
     <label class="f">Duration<select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), r.weeks)}</select></label>
     <div class="rcq"><span class="note">Quick:</span>${[0, 1, 2, 4].map(k => `<button type="button" class="chipb" data-q="${k}">${k ? '+' + k + ' wk' : 'Next Monday'}</button>`).join('')}</div>
@@ -463,6 +463,7 @@ SCREENS.rooms = async () => {
   clearInterval(window.__holdT); window.__holdT = setInterval(() => { if (!$('#hout')) return clearInterval(window.__holdT); let reload = false;
     $$('#hout [data-left]').forEach(el => { const n = Math.max(0, +el.dataset.left - 30); el.dataset.left = n; el.textContent = left(n); if (!n) reload = true; }); if (reload) { load(); loadHolds(); notify('A room hold ended', 'Those beds are free again.', 'info'); } }, 30000);
   const after = () => { load(); loadHolds(); refreshCounts(); };
+  $('#boardGo')?.addEventListener('click', () => { if (RC_CAMP) { BD.campus = RC_CAMP; BD.set = 1; } navTo('board'); });
   if ($('#holdNew')) $('#holdNew').onclick = () => holdSheet({ campus: RC_CAMP || 'City', start: RS.start, weeks: RS.weeks }, after);
   view.querySelector('.vin').addEventListener('click', async e => {
     const h = e.target.closest('[data-hold]'); if (h) return holdSheet({ campus: h.dataset.camp, room: h.dataset.hold, start: RS.start, weeks: RS.weeks }, after);
@@ -653,6 +654,74 @@ SCREENS.students = async () => {
   $('#sag')?.addEventListener('change', e => { SF.agency = e.target.value; load(); });
   $('#sctry')?.addEventListener('change', e => { SF.country = e.target.value; load(); });
   $('#clrSoon')?.addEventListener('click', () => { SF.soon = false; SF.status = ''; navTo('students', true); });
+  load();
+};
+
+/* ---------- Comprehensive view: every room of a campus, week by week, with the students in it ---------- */
+let BD = { campus: 'EOP', from: '', weeks: 12, q: '' };
+const NATC = { korea: 'KR', korean: 'KR', 'south korea': 'KR', japan: 'JP', japanese: 'JP', china: 'CN', chinese: 'CN', taiwan: 'TW', taiwanese: 'TW', vietnam: 'VN', vietnamese: 'VN', 'viet nam': 'VN', thailand: 'TH', thai: 'TH',
+  mongolia: 'MN', mongolian: 'MN', 'saudi arabia': 'SA', saudi: 'SA', 'saudi arabian': 'SA', russia: 'RU', russian: 'RU', brazil: 'BR', brazilian: 'BR', 'türkiye': 'TR', turkey: 'TR', turkish: 'TR', indonesia: 'ID', indonesian: 'ID',
+  malaysia: 'MY', malaysian: 'MY', kazakhstan: 'KZ', kazakh: 'KZ', uzbekistan: 'UZ', uzbek: 'UZ', uae: 'AE', emirati: 'AE', 'united arab emirates': 'AE', kuwait: 'KW', kuwaiti: 'KW', oman: 'OM', omani: 'OM', qatar: 'QA', qatari: 'QA',
+  myanmar: 'MM', cambodia: 'KH', cambodian: 'KH', laos: 'LA', spain: 'ES', spanish: 'ES', france: 'FR', french: 'FR', germany: 'DE', german: 'DE', italy: 'IT', italian: 'IT', colombia: 'CO', colombian: 'CO', mexico: 'MX', mexican: 'MX',
+  chile: 'CL', chilean: 'CL', philippines: 'PH', filipino: 'PH', india: 'IN', indian: 'IN', nepal: 'NP', israel: 'IL', iran: 'IR', iraq: 'IQ', libya: 'LY', yemen: 'YE', jordan: 'JO', egypt: 'EG', 'united states': 'US', usa: 'US', american: 'US', 'hong kong': 'HK', macau: 'MO' };
+const natCode = n => NATC[String(n || '').trim().toLowerCase()] || String(n || '?').slice(0, 3).toUpperCase();
+const dayN = d => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5);
+const plusDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0, 10);
+const mdy = d => (+d.slice(5, 7)) + '.' + (+d.slice(8, 10));
+SCREENS.board = async () => {
+  if (!BD.from) BD.from = B.today;
+  if (ME.campus && ROLE === 'director' && !BD.set) BD.campus = ME.campus;
+  paint(head('Comprehensive view', 'Every room, week by week: who sleeps where, with nationality. Tap a name for details.', `<button class="b" type="button" id="bdBack">‹ Room Check</button><button class="b" type="button" id="bdCsv">⤓ Download for Excel</button>`) + `
+  <div class="tool bdtool"><div class="seg" id="bdCamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${BD.campus === c}"><i class="cdot" style="--cc:var(--${c.toLowerCase()})"></i>${c}</button>`).join('')}</div>
+    <div class="bdnav"><button class="b" type="button" data-sh="-4" aria-label="Earlier weeks">‹</button><button class="b" type="button" data-sh="0">This week</button><button class="b" type="button" data-sh="4" aria-label="Later weeks">›</button></div>
+    <select id="bdW" aria-label="Weeks shown">${opts([8, 12, 16, 26].map(w => [w, w + ' weeks']), BD.weeks)}</select>
+    <label class="search">${ic('search', '')}<input type="search" id="bdQ" placeholder="Find a student, nationality or agency" value="${esc(BD.q)}"></label></div>
+  <div class="bdleg"><span><i class="lg ok"></i>Confirmed</span><span><i class="lg pend"></i>Waiting for approval</span><span><i class="lg now"></i>This week</span><b id="bdSum"></b></div>
+  <section class="card bdcard cz-${esc(BD.campus)}" id="bdCard"><div id="bdOut"><div class="sk"></div></div></section>`);
+  const out = $('#bdOut'); let D = null, seq = 0;
+  const draw = () => {
+    const N = D.weeks.length, from = dayN(D.from), span = N * 7, q = BD.q.trim().toLowerCase();
+    const pos = s => { const a = Math.max(dayN(s.start), from), z = Math.min(dayN(s.end), from + span - 1); return `left:${(a - from) / span * 100}%;width:${(z - a + 1) / span * 100}%`; };
+    const tw = D.weeks.findIndex(w => w.a <= B.today && w.z >= B.today);
+    const lanesOf = stays => { const L = []; stays.slice().sort((x, y) => x.start < y.start ? -1 : 1).forEach(s => { let k = 0; while (L[k] && L[k][L[k].length - 1].end >= s.start) k++; (L[k] = L[k] || []).push(s); }); return L; };
+    let used = 0, beds = 0, arr = 0, dep = 0;
+    const W = D.weeks[tw >= 0 ? tw : 0], wkA = W.a, wkZ = W.z;
+    const bar = s => { const hit = q && (s.name.toLowerCase().includes(q) || String(s.nat).toLowerCase().includes(q) || natCode(s.nat).toLowerCase() === q || String(s.agency).toLowerCase().includes(q));
+      return `<button type="button" class="bb ${s.status === 'pending' ? 'pend' : 'ok'}${q ? (hit ? ' hit' : ' dim') : ''}${s.start < D.from ? ' cutl' : ''}${s.end > D.to ? ' cutr' : ''}" style="${pos(s)}" data-bs="${s.id}" title="${esc(`${s.name} (${s.g}) · ${s.nat} · ${s.weeks} weeks · ${fd(s.start)} – ${fd(s.end)} · ${s.agency}${s.status === 'pending' ? ' · waiting for approval' : ''}`)}"><b>${esc(s.name)}</b><span>${esc(natCode(s.nat))} · ${s.g} · ${s.weeks}W${s.part ? ' · P' + s.part : ''}</span></button>`; };
+    const roomRow = (t, r, loose) => { const L = lanesOf(r.stays), n = Math.max(loose ? 1 : t.cap, L.length);
+      const now = r.stays.filter(s => s.start <= wkZ && s.end >= wkA).length;
+      used += now; r.stays.forEach(s => { if (s.start >= wkA && s.start <= wkZ) arr++; if (s.end >= wkA && s.end <= wkZ) dep++; });
+      if (!loose) beds += t.cap;
+      return `<div class="bdr${loose ? ' loose' : ''}"><div class="bdn"><b>${loose ? '⚠️ Not placed' : esc(r.no)}</b><small>${loose ? 'type is full' : `${now}/${t.cap} this week`}</small></div>
+        <div class="bdt">${Array.from({ length: n }, (_, k) => `<div class="lane${k >= t.cap ? ' over' : ''}">${(L[k] || []).map(bar).join('')}</div>`).join('')}</div></div>`; };
+    const sections = D.types.map(t => `<div class="bdty"><div class="bdn"><b>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)}</b><small>${t.rooms.length} room${t.rooms.length === 1 ? '' : 's'} · ${t.cap} bed${t.cap === 1 ? '' : 's'} each${t.held ? ` · ${t.held} on hold` : ''}</small></div><div class="bdtl"></div></div>`
+      + (t.rooms.length ? t.rooms.map(r => roomRow(t, r)).join('') : '') + (t.loose.length ? roomRow(t, { stays: t.loose }, true) : '')).join('');
+    out.innerHTML = D.types.length ? `<div class="bdsc"><div class="bd" style="--n:${N}">
+      <div class="bdh"><div class="bdn">Room</div><div class="bdw">${D.weeks.map((w, i) => `<div class="${i === tw ? 'now' : ''}"><b>${mdy(w.a)}~${mdy(w.z)}</b><small>${i === tw ? 'This week' : new Date(w.a + 'T00:00').toLocaleDateString('en-US', { month: 'short', year: i && w.a.slice(0, 4) === D.weeks[i - 1].a.slice(0, 4) ? undefined : 'numeric' })}</small></div>`).join('')}</div></div>
+      ${sections}${tw >= 0 ? `<i class="bdnow" style="--i:${tw}"></i>` : ''}</div></div>` : '<p class="empty">No room types at this campus yet. Add them in Admin setup.</p>';
+    $('#bdSum').textContent = D.types.length ? `${tw >= 0 ? 'This week' : 'Week of ' + fd(wkA)}: ${used} of ${beds} beds used · ${arr} arriving · ${dep} leaving` : '';
+    if (q) out.querySelector('.bb.hit')?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  };
+  const load = async () => { const my = ++seq;
+    try { const d = await api('board', { campus: BD.campus, from: BD.from, weeks: BD.weeks }); if (my !== seq || !$('#bdOut')) return; D = d; BD.from = d.from; draw(); }
+    catch (e) { if ($('#bdOut')) out.innerHTML = `<p class="note">${esc(e.message)}</p>`; } };
+  $('#bdBack').onclick = () => navTo('rooms');
+  $('#bdCsv').onclick = () => { location.href = 'api.php?' + new URLSearchParams({ a: 'board_csv', campus: BD.campus, from: BD.from, weeks: BD.weeks }); };
+  $('#bdCamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; BD.campus = b.dataset.v; BD.set = 1; $$('#bdCamp button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#bdCard').className = 'card bdcard cz-' + BD.campus; out.innerHTML = '<div class="sk"></div>'; load(); };
+  $$('[data-sh]').forEach(b => b.onclick = () => { const k = +b.dataset.sh; BD.from = k ? plusDays(BD.from, k * 7) : B.today; load(); });
+  $('#bdW').onchange = e => { BD.weeks = +e.target.value; load(); };
+  $('#bdQ').addEventListener('input', debounce(() => { BD.q = $('#bdQ').value; if (D) draw(); }, 200));
+  out.addEventListener('click', e => { const b = e.target.closest('[data-bs]'); if (!b || !D) return;
+    let s, t; D.types.forEach(x => [...x.rooms, { no: null, stays: x.loose }].forEach(r => r.stays.forEach(y => { if (y.id === +b.dataset.bs) { s = { ...y, room: r.no }; t = x; } })));
+    if (s) bedSheet(s, t); });
+  const bedSheet = (s, t) => {
+    const el = sheet(s.name, `<div class="kvs">${[['Nationality', s.nat], ['Gender', s.g === 'F' ? 'Female' : 'Male'], ['Room', s.room ? `${s.room} · ${t.name}` : 'Not placed yet'], ['Stay', `${fd(s.start)} – ${fd(s.end)} (${s.weeks} weeks)`], ['Agency', s.agency], ['Status', s.status === 'pending' ? 'Waiting for approval' : 'Confirmed']].map(([a, b]) => `<div class="kv"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>
+      ${D.can_move && t.rooms.length > 1 ? `<label class="f" style="margin-top:14px">Move to room<select id="bmTo">${opts(t.rooms.map(r => [r.no, r.no + (r.no === s.room ? ' (now)' : '')]), s.room || '')}</select></label><p class="note">Rooms of the same type only. A full room, or one with the same nationality at the same time, is refused.</p>` : ''}`,
+      `<button class="b" type="button" id="bmOpen">Open student</button>${D.can_move && t.rooms.length > 1 ? '<button class="b p" type="button" id="bmGo">Move</button>' : ''}`);
+    $('#bmOpen', el).onclick = () => { closeSheet(); setTimeout(() => studentSheet(s.id), 300); };
+    $('#bmGo', el)?.addEventListener('click', async () => { const to = $('#bmTo', el).value; if (to === s.room) { closeSheet(); return; }
+      try { toast((await api('board_move', { id: s.id, room: to })).msg); closeSheet(); load(); } catch (er) { toast(er.message, 'err'); } });
+  };
   load();
 };
 
@@ -862,6 +931,7 @@ SCREENS.setup = async () => {
       <div class="rth"><input class="rtn" type="text" data-f="name" value="${esc(r.name)}" aria-label="Room type name" maxlength="80"><label class="sw" title="On / Off"><input type="checkbox" data-f="active" ${r.active != 0 ? 'checked' : ''}><i></i></label></div>
       <div class="rtr"><span>Rooms</span><div class="stp"><button type="button" data-step="rooms" data-d="-1" aria-label="Fewer rooms">−</button><input type="number" data-f="rooms" min="0" max="999" value="${r.rooms}"><button type="button" data-step="rooms" data-d="1" aria-label="More rooms">+</button></div></div>
       <div class="rtr"><span>Beds per room</span><div class="stp"><button type="button" data-step="cap" data-d="-1" aria-label="Fewer beds">−</button><input type="number" data-f="cap" min="1" max="12" value="${r.cap}"><button type="button" data-step="cap" data-d="1" aria-label="More beds">+</button></div></div>
+      <div class="rtr rtl"><span>Room numbers</span><input type="text" data-f="labels" value="${esc(r.labels || '')}" placeholder="e.g. 202, 203, 204" aria-label="Room numbers" maxlength="4000"></div>
       <div class="rtr"><span>Price / week</span><label class="usd">$<input type="number" data-f="wk" min="0" step="1" value="${+r.price_week || ''}" placeholder="0"></label></div>
       <div class="rtf"><span data-total>${r.rooms * r.cap} beds</span><span><input type="text" data-f="building" value="${esc(r.building || '')}" placeholder="Building (optional)" aria-label="Building" class="rtbld"><button type="button" class="lnk rm" data-rm="${r.id}">Remove</button></span></div></div>`;
     $('#spane').innerHTML = `<div class="tool"><div class="seg" id="scamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${SET_CAMP === c}">${c} Campus<em>${d.rooms.filter(r => r.campus === c).length}</em></button>`).join('')}</div>
@@ -871,9 +941,9 @@ SCREENS.setup = async () => {
     $('#spane').className = 'cz cz-' + SET_CAMP;
     $('#scamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; SET_CAMP = b.dataset.v; rooms(); lock(); };
     const readCard = el => { const r = d.rooms.find(x => x.id == el.dataset.id), v = k => $(`[data-f=${k}]`, el);
-      Object.assign(r, { name: v('name').value, building: v('building').value, rooms: Math.max(0, +v('rooms').value || 0), cap: Math.max(1, +v('cap').value || 1), price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0 });
+      Object.assign(r, { name: v('name').value, building: v('building').value, rooms: Math.max(0, +v('rooms').value || 0), cap: Math.max(1, +v('cap').value || 1), price_week: Math.max(0, +v('wk').value || 0), active: v('active').checked ? 1 : 0, labels: v('labels').value });
       $('[data-total]', el).textContent = r.rooms * r.cap + ' beds'; el.classList.toggle('off', !r.active); return r; };
-    const save = el => { const r = readCard(el); saveLater('r' + r.id, () => api('setup_item', { kind: 'room', id: r.id, campus: r.campus, building: r.building, name: r.name, cap: r.cap, rooms: r.rooms, wk: r.price_week, active: r.active })); };
+    const save = el => { const r = readCard(el); saveLater('r' + r.id, () => api('setup_item', { kind: 'room', id: r.id, campus: r.campus, building: r.building, name: r.name, cap: r.cap, rooms: r.rooms, wk: r.price_week, active: r.active, labels: r.labels })); };
     const P = $('#spane');
     P.oninput = e => { const el = e.target.closest('.rtc[data-id]'); if (el) save(el); };
     P.onchange = e => { const el = e.target.closest('.rtc[data-id]'); if (el) { save(el); if (e.target.dataset.f === 'building') setTimeout(() => { rooms(); lock(); }, 700); } };
@@ -1313,7 +1383,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-18c';
+const WN_VER = '2026-12-18d';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1372,6 +1442,7 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-18', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view shows every room of a campus week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Find a student, move a student to another room of the same type, or download it for Excel. Put your real room numbers (202, 203 …) in Admin setup › Rooms.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { d: '2026-12-18', t: 'Study plans over more campuses', p: 'A student can study at more than one campus, for example 4 weeks EOP, then 4 weeks Sparta, then 4 weeks City. In Student Registration, tap “Add another campus after this”. Each part starts the Monday after the one before, and beds, age and nationality are checked for every part. BECI approves the whole plan together and sends one invoice with the registration fee once.', ok: has('register') || has('approvals') },
   { d: '2026-12-18', t: 'Only agents and sales managers register students', p: 'Student Registration is now for agents and sales managers. Other accounts still see Room Check, quotations and approvals.', ok: ROLE !== 'student' },
   { d: '2026-12-18', t: 'One nationality per room (EOP and Sparta)', p: 'Students of the same nationality never share a room. If a room type is full for that nationality, registration shows it and suggests the first start date that works.', ok: has('register') || has('approvals') || ROLE === 'super' },

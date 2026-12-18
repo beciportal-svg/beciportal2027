@@ -288,7 +288,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 11) return;
+    if ($ver >= 12) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -302,7 +302,8 @@ function ensure_schema(): void {
     if ($ver < 9) { if ($sqlite) foreach (['st_agency', 'st_rooms', 'inv_agency', 'hd_rooms'] as $old) db()->exec("DROP INDEX IF EXISTS $old"); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
     if ($ver < 10) { foreach ([['name', 'VARCHAR(120) NULL'], ['ip', 'VARCHAR(64) NULL'], ['ua', 'VARCHAR(80) NULL']] as [$c, $ty]) add_col(db(), $sqlite, 'activity', $c, $ty); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
     if ($ver < 11) { add_col(db(), $sqlite, 'students', 'plan', 'VARCHAR(20) NULL'); add_col(db(), $sqlite, 'students', 'part', 'INT NULL'); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
-    setting_set('schema', '11');
+    if ($ver < 12) { add_col(db(), $sqlite, 'room_types', 'labels', 'TEXT NULL'); add_col(db(), $sqlite, 'students', 'bed', 'VARCHAR(30) NULL'); }
+    setting_set('schema', '12');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
@@ -439,4 +440,46 @@ function make_invoice(int $sid): int {
     q('INSERT INTO invoices (no, student_id, agency_id, issue_date, due_date, total, status, lines_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
         [next_no('INV'), $sid, $s['agency_id'], today(), $due, $p['per'], 'unpaid', json_encode($lines, JSON_UNESCAPED_UNICODE), now()]);
     return (int)db()->lastInsertId();
+}
+
+/* ---------- comprehensive room view: which real room each student sleeps in ----------
+   A room type has N rooms. Their numbers come from Admin setup ("202, 203, 204 …"); without numbers they are Room 1, Room 2 …
+   Every student gets a room once (saved in students.bed), so the board stays the same week after week.
+   Shared rooms at EOP/Sparta never get two students of the same nationality at the same time. */
+function room_labels(array $rt): array {
+    $n = max(0, (int)$rt['rooms']);
+    $l = array_values(array_filter(array_map('trim', preg_split('/[,\n;]+/', (string)($rt['labels'] ?? ''))), 'strlen'));
+    $l = array_slice(array_values(array_unique($l)), 0, $n);
+    for ($i = count($l) + 1; count($l) < $n; $i++) { $x = (string)$i; if (!in_array($x, $l, true)) $l[] = $x; }
+    return $l;
+}
+function place_students(array $rt, array $stays): array {
+    $labels = room_labels($rt); $cap = max(1, (int)$rt['cap']);
+    $mix = $cap > 1 && in_array($rt['campus'], mix_campuses(), true);
+    $by = array_fill_keys($labels, []);   // label => stays in it
+    $todo = [];
+    foreach ($stays as $s) { if ($s['bed'] !== null && $s['bed'] !== '' && isset($by[$s['bed']])) $by[$s['bed']][] = $s; else $todo[] = $s; }
+    usort($todo, fn($a, $z) => [$a['start_date'], $a['id']] <=> [$z['start_date'], $z['id']]);
+    $fits = function (string $l, array $s, bool $nat) use (&$by, $cap, $mix): bool {
+        $n = 0; $k = nat_key((string)$s['nationality']);
+        foreach ($by[$l] as $o) { if ($o['start_date'] > $s['end_date'] || $o['end_date'] < $s['start_date']) continue;
+            if ($nat && $mix && $k !== '' && $k !== 'other' && nat_key((string)$o['nationality']) === $k) return false; $n++; }
+        /* beds: the most people in the room on any day of this stay */
+        if ($n < $cap) return true;
+        $ev = []; foreach ($by[$l] as $o) { if ($o['start_date'] > $s['end_date'] || $o['end_date'] < $s['start_date']) continue;
+            $ev[] = [max($o['start_date'], $s['start_date']), 1]; $ev[] = [date('Y-m-d', strtotime(min($o['end_date'], $s['end_date']) . ' +1 day')), -1]; }
+        usort($ev, fn($x, $y) => $x <=> $y); $c = 0; $mx = 0; foreach ($ev as $v) { $c += $v[1]; $mx = max($mx, $c); }
+        return $mx < $cap; };
+    $changed = [];
+    foreach ($todo as $s) {
+        $pick = null;
+        foreach ($labels as $l) if ($fits($l, $s, true)) { $pick = $l; break; }
+        if ($pick === null) foreach ($labels as $l) if ($fits($l, $s, false)) { $pick = $l; break; }
+        $s['bed'] = $pick; if ($pick !== null) $by[$pick][] = $s;
+        $changed[(int)$s['id']] = $pick;
+    }
+    if ($changed) foreach ($changed as $id => $l) if ($l !== null) q('UPDATE students SET bed = ? WHERE id = ?', [$l, $id]);
+    $out = [];
+    foreach ($stays as $s) $out[(int)$s['id']] = array_key_exists((int)$s['id'], $changed) ? $changed[(int)$s['id']] : $s['bed'];
+    return [$labels, $out];
 }
