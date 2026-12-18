@@ -158,6 +158,7 @@ async function start() {
 function buildNav() {
   const items = MENU[ROLE];
   $('#nav').innerHTML = items.map(k => `<a href="#${k}" data-n="${k}">${ic(k)}<span>${esc(NAMES[k])}</span><em class="cnt" data-c="${k}" hidden></em></a>`).join('');
+  { const sb = $('.sbrand small'); if (sb && !sb.querySelector('.verp')) sb.insertAdjacentHTML('beforeend', ` <button type="button" class="verp" title="What's new">v${APP_VER}</button>`); sb?.querySelector('.verp')?.addEventListener('click', () => { G_TAB = 'new'; navTo('guide'); }); }
   try { if (localStorage.getItem('bp_wn') !== WN_VER) { const g = $('.snav a[data-n=guide] .cnt'); if (g) { g.textContent = 'New'; g.hidden = false; g.classList.add('newb'); } } } catch (e) {}
   const short = { home: 'Home', students: 'Students', rooms: 'Rooms', register: 'Register', schedule: 'Schedule', level: 'Level' };
   $('#tabbar').innerHTML = TABS[ROLE].map(k => `<button type="button" data-go="${k}">${ic(k, '')}<span>${esc(short[k] || NAMES[k])}</span><em class="tbn" data-c="${k}"></em></button>`).join('');
@@ -567,13 +568,13 @@ SCREENS.register = async () => {
     const v = { campus: campusV(), course: f.course.value, room: f.room.value, start: f.start.value, weeks: f.weeks.value, students: 1 };
     const crs = B.courses.find(c => String(c.id) === v.course), rm = B.rooms.find(r => String(r.id) === v.room);
     let price = '', avl = '', mix = null;
-    try { const r = await api('quote_calc', { ...v, nationality: f.nationality.value, skip: ED ? ED.edit : 0 }); free = r.free; mix = r.mix; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
+    try { const r = await api('quote_calc', { ...v, nationality: f.nationality.value, gender: f.gender.value, skip: ED ? ED.edit : 0 }); free = r.free; mix = r.mix; price = `<div class="ln"><span>Tuition</span><b>${usd(r.price.tuition)}</b></div><div class="ln"><span>Accommodation</span><b>${usd(r.price.room)}</b></div><div class="ln"><span>Registration fee</span><b>${usd(r.price.fee)}</b></div><div class="tot"><span>Total</span><b>${usd(r.price.per)}</b></div><div class="ln"><span>Dates</span><b>${fds(v.start)} – ${fd(r.end)}</b></div>`; avl = `<div class="avl">${bedPill(r.free)}<span>${r.free < 1 ? 'No beds left – choose another room or date.' : esc(rname(rm)) + ' at ' + esc(v.campus)}</span></div>`; }
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
     let legBad = false;
     if (LEGS.length) {
       /* each extra part: price, free beds, nationality and age */
-      const res = await Promise.all(LEGS.map((L, i) => api('quote_calc', { campus: L.campus, course: L.course, room: L.room, start: legStart(i), weeks: L.weeks, students: 1, nationality: f.nationality.value }).catch(e => ({ err: e.message }))));
+      const res = await Promise.all(LEGS.map((L, i) => api('quote_calc', { campus: L.campus, course: L.course, room: L.room, start: legStart(i), weeks: L.weeks, students: 1, nationality: f.nationality.value, gender: f.gender.value }).catch(e => ({ err: e.message }))));
       if (!$('#rsum')) return;
       const p1 = await api('quote_calc', v).catch(() => null);
       let tot = p1 ? p1.price.tuition + p1.price.room : 0; const fee = p1 ? p1.price.fee : 0;
@@ -664,6 +665,7 @@ const NATC = { korea: 'KR', korean: 'KR', 'south korea': 'KR', japan: 'JP', japa
   malaysia: 'MY', malaysian: 'MY', kazakhstan: 'KZ', kazakh: 'KZ', uzbekistan: 'UZ', uzbek: 'UZ', uae: 'AE', emirati: 'AE', 'united arab emirates': 'AE', kuwait: 'KW', kuwaiti: 'KW', oman: 'OM', omani: 'OM', qatar: 'QA', qatari: 'QA',
   myanmar: 'MM', cambodia: 'KH', cambodian: 'KH', laos: 'LA', spain: 'ES', spanish: 'ES', france: 'FR', french: 'FR', germany: 'DE', german: 'DE', italy: 'IT', italian: 'IT', colombia: 'CO', colombian: 'CO', mexico: 'MX', mexican: 'MX',
   chile: 'CL', chilean: 'CL', philippines: 'PH', filipino: 'PH', india: 'IN', indian: 'IN', nepal: 'NP', israel: 'IL', iran: 'IR', iraq: 'IQ', libya: 'LY', yemen: 'YE', jordan: 'JO', egypt: 'EG', 'united states': 'US', usa: 'US', american: 'US', 'hong kong': 'HK', macau: 'MO' };
+const roomRange = L => { if (L.length > 3 && L.every(x => /^\d+$/.test(x))) { const n = L.map(Number); if (n.every((x, i) => !i || x === n[i - 1] + 1)) return L[0] + '–' + L[L.length - 1]; } return L.length > 8 ? L.slice(0, 8).join(', ') + ' …' : L.join(', '); };
 const natCode = n => NATC[String(n || '').trim().toLowerCase()] || String(n || '?').slice(0, 3).toUpperCase();
 const dayN = d => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5);
 const plusDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0, 10);
@@ -687,14 +689,16 @@ SCREENS.board = async () => {
     let used = 0, beds = 0, arr = 0, dep = 0;
     const W = D.weeks[tw >= 0 ? tw : 0], wkA = W.a, wkZ = W.z;
     const bar = s => { const hit = q && (s.name.toLowerCase().includes(q) || String(s.nat).toLowerCase().includes(q) || natCode(s.nat).toLowerCase() === q || String(s.agency).toLowerCase().includes(q));
-      return `<button type="button" class="bb ${s.status === 'pending' ? 'pend' : 'ok'}${q ? (hit ? ' hit' : ' dim') : ''}${s.start < D.from ? ' cutl' : ''}${s.end > D.to ? ' cutr' : ''}" style="${pos(s)}" data-bs="${s.id}" title="${esc(`${s.name} (${s.g}) · ${s.nat} · ${s.weeks} weeks · ${fd(s.start)} – ${fd(s.end)} · ${s.agency}${s.status === 'pending' ? ' · waiting for approval' : ''}`)}"><b>${esc(s.name)}</b><span>${esc(natCode(s.nat))} · ${s.g} · ${s.weeks}W${s.part ? ' · P' + s.part : ''}</span></button>`; };
+      return `<button type="button" class="bb ${s.status === 'pending' ? 'pend' : 'ok'}${s.clash ? ' clash' : ''}${q ? (hit ? ' hit' : ' dim') : ''}${s.start < D.from ? ' cutl' : ''}${s.end > D.to ? ' cutr' : ''}" style="${pos(s)}" data-bs="${s.id}" title="${esc(`${s.room ? 'Room ' + s.room + ' · ' : ''}${s.name} (${s.g}) · ${s.nat} · ${s.weeks} weeks · ${fd(s.start)} – ${fd(s.end)} · ${s.agency}${s.status === 'pending' ? ' · waiting for approval' : ''}`)}"><b>${esc(s.name)}</b><span>${esc(natCode(s.nat))} · ${s.g} · ${s.weeks}W${s.part ? ' · P' + s.part : ''}</span></button>`; };
     const roomRow = (t, r, loose) => { const L = lanesOf(r.stays), n = Math.max(loose ? 1 : t.cap, L.length);
       const now = r.stays.filter(s => s.start <= wkZ && s.end >= wkA).length;
       used += now; r.stays.forEach(s => { if (s.start >= wkA && s.start <= wkZ) arr++; if (s.end >= wkA && s.end <= wkZ) dep++; });
       if (!loose) beds += t.cap;
-      return `<div class="bdr${loose ? ' loose' : ''}"><div class="bdn"><b>${loose ? '⚠️ Not placed' : esc(r.no)}</b><small>${loose ? 'type is full' : `${now}/${t.cap} this week`}</small></div>
-        <div class="bdt">${Array.from({ length: n }, (_, k) => `<div class="lane${k >= t.cap ? ' over' : ''}">${(L[k] || []).map(bar).join('')}</div>`).join('')}</div></div>`; };
-    const sections = D.types.map(t => `<div class="bdty"><div class="bdn"><b>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)}</b><small>${t.rooms.length} room${t.rooms.length === 1 ? '' : 's'} · ${t.cap} bed${t.cap === 1 ? '' : 's'} each${t.held ? ` · ${t.held} on hold` : ''}</small></div><div class="bdtl"></div></div>`
+      return `<div class="bdr${loose ? ' loose' : ''}"><div class="bdn"><b>${loose ? '⚠️ Not placed' : `<span class="rmno">Room${r.g ? ` <i class="gtag ${r.g}">${r.g === 'F' ? '♀ Female' : '♂ Male'}</i>` : ''}</span>${esc(r.no)}`}</b><small>${loose ? 'type is full' : `${now}/${t.cap} this week`}</small></div>
+        <div class="bdt">${Array.from({ length: n }, (_, k) => `<div class="lane${k >= t.cap ? ' over' : ''}">${(L[k] || []).map(s => bar({ ...s, room: loose ? '' : r.no })).join('')}</div>`).join('')}</div></div>`; };
+    const named = new Set(D.labels_set || []);
+    const sections = D.types.map(t => `<div class="bdty"><div class="bdn"><b>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)}</b><small>${t.rooms.length} room${t.rooms.length === 1 ? '' : 's'} · ${t.cap} bed${t.cap === 1 ? '' : 's'} each${t.held ? ` · ${t.held} on hold` : ''}</small>
+        <span class="bdrn">${named.has(t.id) ? `Rooms ${esc(roomRange(t.rooms.map(r => r.no)))}` : '<em>Room numbers not set</em>'}${(() => { const m = t.rooms.filter(r => r.g === 'M').length, w = t.rooms.filter(r => r.g === 'F').length; return m || w ? ` · ${m ? `<i class="gtag M">♂ ${m}</i>` : ''}${w ? ` <i class="gtag F">♀ ${w}</i>` : ''}` : ''; })()}${D.can_move && t.rooms.length ? ` <button type="button" class="lnk" data-lab="${t.id}">✎ ${named.has(t.id) ? 'Edit' : 'Add'} room numbers</button>` : ''}</span></div><div class="bdtl"></div></div>`
       + (t.rooms.length ? t.rooms.map(r => roomRow(t, r)).join('') : '') + (t.loose.length ? roomRow(t, { stays: t.loose }, true) : '')).join('');
     out.innerHTML = D.types.length ? `<div class="bdsc"><div class="bd" style="--n:${N}">
       <div class="bdh"><div class="bdn">Room</div><div class="bdw">${D.weeks.map((w, i) => `<div class="${i === tw ? 'now' : ''}"><b>${mdy(w.a)}~${mdy(w.z)}</b><small>${i === tw ? 'This week' : new Date(w.a + 'T00:00').toLocaleDateString('en-US', { month: 'short', year: i && w.a.slice(0, 4) === D.weeks[i - 1].a.slice(0, 4) ? undefined : 'numeric' })}</small></div>`).join('')}</div></div>
@@ -711,12 +715,29 @@ SCREENS.board = async () => {
   $$('[data-sh]').forEach(b => b.onclick = () => { const k = +b.dataset.sh; BD.from = k ? plusDays(BD.from, k * 7) : B.today; load(); });
   $('#bdW').onchange = e => { BD.weeks = +e.target.value; load(); };
   $('#bdQ').addEventListener('input', debounce(() => { BD.q = $('#bdQ').value; if (D) draw(); }, 200));
-  out.addEventListener('click', e => { const b = e.target.closest('[data-bs]'); if (!b || !D) return;
+  out.addEventListener('click', e => { const lb = e.target.closest('[data-lab]'); if (lb && D) { labelSheet(D.types.find(t => t.id === +lb.dataset.lab)); return; }
+    const b = e.target.closest('[data-bs]'); if (!b || !D) return;
     let s, t; D.types.forEach(x => [...x.rooms, { no: null, stays: x.loose }].forEach(r => r.stays.forEach(y => { if (y.id === +b.dataset.bs) { s = { ...y, room: r.no }; t = x; } })));
     if (s) bedSheet(s, t); });
+  const labelSheet = t => {
+    const named = (D.labels_set || []).includes(t.id);
+    const el = sheet(`Room numbers · ${t.name}`, `<p class="note" style="margin-top:0">${esc(D.campus)} Campus · ${t.rooms.length} rooms. Type the real number of each room, like on the door. Students stay in their room when you rename it.</p>
+      <div class="lbfill"><label class="f">Fill from<input type="text" id="lbFrom" placeholder="e.g. 202" inputmode="numeric"></label><button class="b" type="button" id="lbAuto">Fill in order</button></div>
+      <div class="lbfill"><span class="note">Male / female:</span><button class="b" type="button" data-allg="M">All ♂ male</button><button class="b" type="button" data-allg="F">All ♀ female</button><button class="b" type="button" data-allg="">All anyone</button></div>
+      <div class="lbgrid">${t.rooms.map((r, i) => `<label><span>${i + 1}</span><input type="text" data-li="${i}" value="${named ? esc(r.no) : ''}" placeholder="${esc(r.no)}" maxlength="30"><button type="button" class="gsw ${r.g || 'A'}" data-gi="${i}" data-g="${r.g || ''}" title="Who can stay in this room – tap to change">${r.g === 'M' ? '♂' : r.g === 'F' ? '♀' : 'All'}</button></label>`).join('')}</div>
+      <p class="note">Tap ♂ / ♀ / All on a room to change it. A room shared by two or more students never has male and female students at the same time.</p>`,
+      '<button class="b" type="button" data-close>Cancel</button><button class="b p" type="button" id="lbSave">Save room numbers</button>');
+    $('#lbAuto', el).onclick = () => { const v = $('#lbFrom', el).value.trim(), m = v.match(/^(.*?)(\d+)$/); if (!m) { toast('Type a first room number, like 202', 'err'); return; }
+      $$('[data-li]', el).forEach((x, i) => x.value = m[1] + String(+m[2] + i).padStart(m[2].length, '0')); };
+    const setG = (b, g) => { b.dataset.g = g; b.className = 'gsw ' + (g || 'A'); b.textContent = g === 'M' ? '♂' : g === 'F' ? '♀' : 'All'; };
+    $$('[data-gi]', el).forEach(b => b.onclick = () => setG(b, { '': 'M', M: 'F', F: '' }[b.dataset.g]));
+    $$('[data-allg]', el).forEach(b => b.onclick = () => $$('[data-gi]', el).forEach(x => setG(x, b.dataset.allg)));
+    $('#lbSave', el).onclick = async () => { const L = $$('[data-li]', el).map(x => x.value.trim() || x.placeholder), Gs = $$('[data-gi]', el).map(x => x.dataset.g);
+      try { toast((await api('room_labels', { id: t.id, labels: L, genders: Gs })).msg); closeSheet(); load(); } catch (er) { toast(er.message, 'err'); } };
+  };
   const bedSheet = (s, t) => {
     const el = sheet(s.name, `<div class="kvs">${[['Nationality', s.nat], ['Gender', s.g === 'F' ? 'Female' : 'Male'], ['Room', s.room ? `${s.room} · ${t.name}` : 'Not placed yet'], ['Stay', `${fd(s.start)} – ${fd(s.end)} (${s.weeks} weeks)`], ['Agency', s.agency], ['Status', s.status === 'pending' ? 'Waiting for approval' : 'Confirmed']].map(([a, b]) => `<div class="kv"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>
-      ${D.can_move && t.rooms.length > 1 ? `<label class="f" style="margin-top:14px">Move to room<select id="bmTo">${opts(t.rooms.map(r => [r.no, r.no + (r.no === s.room ? ' (now)' : '')]), s.room || '')}</select></label><p class="note">Rooms of the same type only. A full room, or one with the same nationality at the same time, is refused.</p>` : ''}`,
+      ${D.can_move && t.rooms.length > 1 ? `<label class="f" style="margin-top:14px">Move to room<select id="bmTo">${opts(t.rooms.map(r => [r.no, r.no + (r.g ? (r.g === 'F' ? ' ♀' : ' ♂') : '') + (r.no === s.room ? ' (now)' : '')]), s.room || '')}</select></label><p class="note">Rooms of the same type only. A full room, or one with the same nationality at the same time, is refused.</p>` : ''}`,
       `<button class="b" type="button" id="bmOpen">Open student</button>${D.can_move && t.rooms.length > 1 ? '<button class="b p" type="button" id="bmGo">Move</button>' : ''}`);
     $('#bmOpen', el).onclick = () => { closeSheet(); setTimeout(() => studentSheet(s.id), 300); };
     $('#bmGo', el)?.addEventListener('click', async () => { const to = $('#bmTo', el).value; if (to === s.room) { closeSheet(); return; }
@@ -749,7 +770,7 @@ async function studentSheet(id) {
   try { s = (await api('student', { id })).s; } catch (e) { sheet('Student', `<p class="note">${esc(e.message)}</p>`); return; }
   const staff = ACTS() || ROLE === 'marketing', edu = s.source === 'educare';
   const kv = [['Reg. no.', s.no || '—'], ['Agency', s.agency], ...(edu ? [] : [['Gender', s.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', s.dob ? `${fd(s.dob)} · age ${ageOn(s.dob)}` : '—'], ['Nationality', s.nationality], ['Passport no.', s.passport],
-    ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
+    ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${staff && s.bed ? 'No. ' + s.bed + ' · ' : ''}${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
   const body = `<div class="acts" style="justify-content:space-between"><div><h2 style="margin:0;font-size:22px">${esc(s.name)}</h2>${edu ? '<p class="note">Added from EduCare</p>' : ''}</div>${pill(s.status)}</div>
     ${s.status === 'rejected' && s.reason ? `<div class="why"><b>Reason:</b> ${esc(s.reason)}</div>` : ''}
     ${s.parts && s.parts.length > 1 ? `<div><b style="font-size:14px">Study plan · ${s.parts.length} campuses · ${s.parts.reduce((a, x) => a + +x.weeks, 0)} weeks</b><div class="plan">${s.parts.map(x => `<div class="pl" ${+x.id === +s.id ? 'style="outline:1.5px solid var(--g)"' : `data-goto="${x.id}" role="button" tabindex="0" style="cursor:pointer"`}><span class="pld" style="--cc:var(--${x.campus.toLowerCase()})"></span><div><b>Part ${x.part} · ${esc(x.campus)} Campus</b><small>${esc(fd(x.start_date))} – ${esc(fd(x.end_date))} · ${x.weeks} weeks · ${esc(x.course || '')} · ${esc(x.room || '')}</small></div>${pill(x.status)}</div>`).join('')}</div>${staff && s.status === 'pending' ? '<p class="note">Approving or rejecting decides every part together.</p>' : ''}</div>` : ''}
@@ -1383,7 +1404,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-18d';
+const WN_VER = '1.6';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1441,31 +1462,45 @@ const TUTS = () => [
     ['On your phone', 'The menu is behind ☰ at the top left. The most used pages are in the bar at the bottom.'],
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
+/* What's new: versions, newest first. k = new | better | rule | fix */
+const RELEASES = [
+  { v: '1.6', d: '2026-12-18', t: 'Comprehensive room view' },
+  { v: '1.5', d: '2026-12-18', t: 'Study plans over more campuses' },
+  { v: '1.4', d: '2026-12-18', t: 'Campus rules' },
+  { v: '1.3', d: '2026-12-17', t: 'Profile, security and logs' },
+  { v: '1.2', d: '2026-12-17', t: 'New name and new look' },
+  { v: '1.1', d: '2026-12-17', t: 'More roles and access' },
+  { v: '1.0', d: '2026-12-16', t: 'First test version' },
+];
+const APP_VER = RELEASES[0].v;
 const NEWS = () => [
-  { d: '2026-12-18', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view shows every room of a campus week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Find a student, move a student to another room of the same type, or download it for Excel. Put your real room numbers (202, 203 …) in Admin setup › Rooms.', ok: ROLE !== 'agent' && ROLE !== 'student' },
-  { d: '2026-12-18', t: 'Study plans over more campuses', p: 'A student can study at more than one campus, for example 4 weeks EOP, then 4 weeks Sparta, then 4 weeks City. In Student Registration, tap “Add another campus after this”. Each part starts the Monday after the one before, and beds, age and nationality are checked for every part. BECI approves the whole plan together and sends one invoice with the registration fee once.', ok: has('register') || has('approvals') },
-  { d: '2026-12-18', t: 'Only agents and sales managers register students', p: 'Student Registration is now for agents and sales managers. Other accounts still see Room Check, quotations and approvals.', ok: ROLE !== 'student' },
-  { d: '2026-12-18', t: 'One nationality per room (EOP and Sparta)', p: 'Students of the same nationality never share a room. If a room type is full for that nationality, registration shows it and suggests the first start date that works.', ok: has('register') || has('approvals') || ROLE === 'super' },
-  { d: '2026-12-18', t: 'Sparta Campus: ages 18–39', p: 'The registration form shows the student\'s age from the birthday and blocks Sparta when the age (on the start date) is under 18 or over 39.', ok: has('register') || has('approvals') },
-  { d: '2026-12-17', t: 'Logs', p: 'See everything that happens: who, what, when, IP address and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },
-  { d: '2026-12-17', t: 'Remember me and automatic sign-out', p: 'Tick Remember me to stay signed in for 30 days on your own device. Without it you are signed out after 30 minutes without activity (with a warning first). My profile → Security can sign out your other devices.', ok: true },
-  { d: '2026-12-17', t: 'My profile', p: 'Photo, name, email, username, password and security – all on one page. Tap your photo at the top right.', ok: true },
-  { d: '2026-12-17', t: 'New name: BECI Integrated System', p: 'One system for agencies, BECI staff and students.', ok: true },
-  { d: '2026-12-17', t: 'Campus colours', p: 'EOP green, Sparta maroon and City navy everywhere: Room Check, lists, quotations and setup.', ok: true },
-  { d: '2026-12-17', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
-  { d: '2026-12-17', t: 'Cleaner pages', p: 'Simple page titles, smoother tabs and small animations when you tap.', ok: true },
-  { d: '2026-12-17', t: 'Quotation as PDF or email', p: 'Save a quotation as PDF or send it by email with one tap.', ok: has('quote') },
-  { d: '2026-12-17', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'You can change course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'You can change room and course prices and the registration fee.', ok: (['sales', 'director', 'marketing'].includes(ROLE) || EXEC()) && has('setup') },
-  { d: '2026-12-17', t: 'Your countries', p: 'Student List, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
-  { d: '2026-12-17', t: 'Approvals for Marketing', p: 'You can approve or reject registrations and new agencies.', ok: ROLE === 'marketing' && has('approvals') },
-  { d: '2026-12-17', t: 'You see every campus', p: 'Students, agencies, rooms and invoices of all campuses. You act for ' + (ME.campus || 'your') + ' Campus.', ok: ROLE === 'director' },
-  { d: '2026-12-17', t: 'President and Vice President accounts', p: 'Add them in Users & Roles. They see every campus and can approve, hold rooms, mark invoices paid and set prices.', ok: ROLE === 'super' },
-  { d: '2026-12-17', t: 'Your leader account', p: 'You see every campus: students, agencies, rooms, quotations and invoices. You can approve, hold rooms, mark invoices paid and set prices.', ok: EXEC() },
-  { d: '2026-12-17', t: 'New roles: Campus Director and Marketing Manager', p: 'Add them in Users & Roles. Sales managers can also have countries.', ok: ROLE === 'super' },
-  { d: '2026-12-17', t: 'Choose what each account sees', p: 'Tap Access on any account and switch pages on or off.', ok: ROLE === 'super' },
-  { d: '2026-12-17', t: 'Copy and send logins fast', p: 'After you add an account, tap Copy all for sending. You can also delete accounts.', ok: ROLE === 'super' },
-  { d: '2026-12-16', t: 'Hold rooms for 24 hours', p: 'Keep beds for one day while the agency decides. They free themselves after 24 hours.', ok: ACTS() && has('rooms') },
-  { d: '2026-12-16', t: 'Sign in with a username', p: 'No email needed to sign in. You can change your username in your account menu.', ok: true },
+  { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },
+  { v: '1.6', k: 'new', t: 'Real room numbers', p: 'Tap ✎ Add room numbers in the comprehensive view (or Admin setup › Rooms) and type 202, 203 … Students keep their room when you rename it.', ok: ['super', 'sales', 'director', 'president', 'vp'].includes(ROLE) },
+  { v: '1.6', k: 'rule', t: 'Male and female rooms', p: 'Set each room to ♂ male, ♀ female or anyone (like the floors in the room sheet). Students only go to rooms of their gender, and a shared room never has male and female students at the same time.', ok: ROLE !== 'student' },
+  { v: '1.6', k: 'better', t: 'Smarter room placing', p: 'Students who have not arrived yet are arranged into the best rooms by themselves, so the nationality rule is kept without extra work. Students already staying, and anyone you moved by hand, keep their room.', ok: ROLE !== 'agent' && ROLE !== 'student' },
+  { v: '1.5', k: 'new', t: 'Study plans over more campuses', p: 'For example 4 weeks EOP → 4 weeks Sparta → 4 weeks City. In Registration, tap “Add another campus after this”. Dates follow on by themselves; one approval and one invoice for the whole plan.', ok: has('register') || has('approvals') },
+  { v: '1.5', k: 'rule', t: 'Only agents and sales managers register students', p: 'Other accounts still see Room Check, quotations and approvals.', ok: ROLE !== 'student' },
+  { v: '1.4', k: 'rule', t: 'One nationality per room (EOP and Sparta)', p: 'Two students of the same nationality never share a room. If no room fits, the form tells you and suggests the first start date that works.', ok: has('register') || has('approvals') || ROLE === 'super' },
+  { v: '1.4', k: 'rule', t: 'Sparta Campus: ages 18–39', p: 'The age is counted from the birthday on the start date. Sparta is blocked under 18 and over 39.', ok: has('register') || has('approvals') },
+  { v: '1.3', k: 'new', t: 'Logs', p: 'Who did what, when, from which IP and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },
+  { v: '1.3', k: 'new', t: 'Remember me and automatic sign-out', p: 'Stay signed in for 30 days on your own device. Otherwise you are signed out after 30 minutes without activity, with a warning first.', ok: true },
+  { v: '1.3', k: 'new', t: 'My profile', p: 'Photo, name, email, username, password and security on one page. Tap your photo at the top right.', ok: true },
+  { v: '1.2', k: 'new', t: 'New name: BECI Integrated System', p: 'One system for agencies, BECI staff and students.', ok: true },
+  { v: '1.2', k: 'better', t: 'Campus colours', p: 'EOP green, Sparta maroon and City navy everywhere.', ok: true },
+  { v: '1.2', k: 'new', t: 'Light and dark mode', p: 'Choose ◐ auto, ☀ light or ☾ dark at the top.', ok: true },
+  { v: '1.2', k: 'better', t: 'Cleaner pages', p: 'Simple titles, smoother tabs and small animations when you tap.', ok: true },
+  { v: '1.2', k: 'new', t: 'Quotation as PDF or email', p: 'Save a quotation as PDF or send it by email with one tap.', ok: has('quote') },
+  { v: '1.1', k: 'new', t: 'Set prices in Admin Setup', p: ROLE === 'director' ? 'Course prices and ' + (ME.campus || 'your') + ' Campus room prices.' : 'Room and course prices and the registration fee.', ok: (['sales', 'director', 'marketing'].includes(ROLE) || EXEC()) && has('setup') },
+  { v: '1.1', k: 'better', t: 'Your countries first', p: 'Student List, Agencies and Approvals open with ' + MYC().join(', ') + ' first.', ok: MYC().length > 0 },
+  { v: '1.1', k: 'new', t: 'Approvals for Marketing', p: 'Approve or reject registrations and new agencies.', ok: ROLE === 'marketing' && has('approvals') },
+  { v: '1.1', k: 'new', t: 'You see every campus', p: 'Students, agencies, rooms and invoices of all campuses. You act for ' + (ME.campus || 'your') + ' Campus.', ok: ROLE === 'director' },
+  { v: '1.1', k: 'new', t: 'President and Vice President accounts', p: 'Add them in Users & Roles. They see every campus and can approve, hold rooms, mark invoices paid and set prices.', ok: ROLE === 'super' },
+  { v: '1.1', k: 'new', t: 'Your leader account', p: 'Every campus: students, agencies, rooms, quotations and invoices. Approve, hold rooms, mark invoices paid and set prices.', ok: EXEC() },
+  { v: '1.1', k: 'new', t: 'Campus Director and Marketing Manager roles', p: 'Add them in Users & Roles. Sales managers can also have countries.', ok: ROLE === 'super' },
+  { v: '1.1', k: 'new', t: 'Choose what each account sees', p: 'Tap Access on any account and switch pages on or off.', ok: ROLE === 'super' },
+  { v: '1.1', k: 'new', t: 'Copy and send logins fast', p: 'After you add an account, tap Copy all. You can also delete accounts.', ok: ROLE === 'super' },
+  { v: '1.0', k: 'new', t: 'Hold rooms for 24 hours', p: 'Keep beds for one day while the agency decides. They free themselves after 24 hours.', ok: ACTS() && has('rooms') },
+  { v: '1.0', k: 'new', t: 'Sign in with a username', p: 'No email needed. Change your username in My profile.', ok: true },
 ].filter(x => x.ok);
 let G_TAB = 'tut', G_SEL = null, G_Q = '';
 const PAGE_DESC = { logs: 'Who did what, when, IP and device', home: 'Your numbers, to-dos and calendar', approvals: 'Approve registrations and agencies', students: 'Every student and their status', invoices: 'Invoices, payments and PDFs', agencies: 'Partner agencies', rooms: 'Open beds and 24-hour holds', quote: 'Prices, PDF and email quotes', register: 'Register a new student', setup: 'Rooms, courses and prices', users: 'Accounts and what they see', guide: 'Help and what is new' };
@@ -1491,9 +1526,15 @@ SCREENS.guide = async () => {
         <section class="card gpanel" id="gpanel">${panel()}</section></div>`;
       $('#gq').addEventListener('input', () => { G_Q = $('#gq').value; $('#glist').innerHTML = list(); });
     }
-    if (G_TAB === 'new') { const by = {}; N.forEach(n => (by[n.d] = by[n.d] || []).push(n));
-      $('#gout').innerHTML = `<div class="gtime">${Object.entries(by).map(([d, L], k) => `<section class="gday"><div class="gdate"><b>${new Date(d + 'T00:00').toLocaleDateString('en', { day: 'numeric' })}</b><small>${new Date(d + 'T00:00').toLocaleDateString('en', { month: 'short', year: 'numeric' })}</small>${k === 0 ? '<span class="st ok">Latest</span>' : ''}</div>
-        <div class="gcards">${L.map((n, i) => `<article class="card gn" style="animation-delay:${i * 40}ms"><span class="gnd" aria-hidden="true">✦</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></article>`).join('')}</div></section>`).join('') || '<p class="empty">Nothing new for your account.</p>'}</div>`; }
+    if (G_TAB === 'new') {
+      const KIND = { new: ['New', 'kn'], better: ['Better', 'kb'], rule: ['Rule', 'kr'], fix: ['Fixed', 'kf'] };
+      const rel = RELEASES.map(r => ({ ...r, items: N.filter(n => n.v === r.v) })).filter(r => r.items.length);
+      const fdl = d => new Date(d + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      $('#gout').innerHTML = rel.length ? `<div class="wn">${rel.map((r, k) => `<section class="wnv${k === 0 ? ' open latest' : ''}">
+        <button type="button" class="wnh" aria-expanded="${k === 0}"><span class="wnver">v${esc(r.v)}</span><span class="wnt"><b>${esc(r.t)}</b><small>${fdl(r.d)} · ${r.items.length} change${r.items.length === 1 ? '' : 's'}</small></span>${k === 0 ? '<span class="st ok">Latest</span>' : ''}<span class="wnc" aria-hidden="true">⌄</span></button>
+        <div class="wnb"><ul>${r.items.map(n => `<li><span class="wnk ${KIND[n.k][1]}">${KIND[n.k][0]}</span><div><b>${esc(n.t)}</b><p>${esc(n.p)}</p></div></li>`).join('')}</ul></div></section>`).join('')}</div>` : '<p class="empty">Nothing new for your account.</p>';
+      $$('.wnh', $('#gout')).forEach(h => h.onclick = () => { const sct = h.parentNode, o = !sct.classList.contains('open'); sct.classList.toggle('open', o); h.setAttribute('aria-expanded', o); });
+    }
     if (G_TAB === 'access') $('#gout').innerHTML = `<section class="card gme"><div class="gmeh">${avHtml(ME, 'av gav')}<div><small>Signed in as</small><h2>${esc(ME.name)}</h2><span class="st ok">${esc($('#accRole').textContent)}</span></div></div></section>
       <h3 class="gh">Your pages</h3><div class="gpg">${MENU[ROLE].map((k, i) => `<a href="#${k}" class="gpc card" style="animation-delay:${i * 35}ms"><span class="gti">${ic(k === 'register' ? 'plus' : k, '')}</span><b>${esc(NAMES[k])}</b><small>${esc(PAGE_DESC[k] || '')}</small></a>`).join('')}</div>
       <div class="gcan"><section class="card"><h3>✅ You can</h3><ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>

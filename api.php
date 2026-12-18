@@ -11,7 +11,7 @@ header('Cache-Control: no-store');
 function out(array $d): void { header('Content-Type: application/json; charset=utf-8'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE); exit; }
 function fail(string $m, int $code = 400): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'err' => $m], JSON_UNESCAPED_UNICODE); exit; }
 /* need() with no roles = BECI staff and agents only. Students only reach the actions that name 'student'. */
-function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'sales', 'director', 'marketing', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
+function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'president', 'vp', 'sales', 'director', 'marketing', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
 function str($k, int $max = 160): string { global $IN; return mb_substr(trim((string)($IN[$k] ?? '')), 0, $max); }
 function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
@@ -61,7 +61,7 @@ const ACTION_PAGES = [
     'decide' => ['approvals', 'students'], 'agency_decide' => ['approvals', 'agencies'], 'agency_save' => ['agencies'], 'import_csv' => ['agencies'], 'csv_template' => ['agencies'],
     'students' => ['students', 'approvals'], 'student' => ['students', 'approvals', 'invoices', 'rooms'], 'doc' => ['students', 'approvals'],
     'invoices' => ['invoices'], 'invoice_paid' => ['invoices'],
-    'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
+    'rooms' => ['rooms', 'register', 'quote'], 'board' => ['rooms'], 'board_csv' => ['rooms'], 'board_move' => ['rooms'], 'room_labels' => ['rooms'], 'holds' => ['rooms'], 'hold_add' => ['rooms'], 'hold_release' => ['rooms'],
     'quote_calc' => ['quote', 'rooms', 'register'], 'quote_save' => ['quote'], 'quotes' => ['quote'], 'quote_mail' => ['quote'],
     'register' => ['register'],
     'setup' => ['setup'], 'setup_item' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
@@ -228,7 +228,8 @@ case 'quote_save':
     $pr = price($course, $room, $weeks, $n);
     $free = free_beds($campus, $room, $start, $weeks, int_('skip'));
     $mix = str('nationality') !== '' ? nat_conflict($campus, $room, $start, $weeks, str('nationality', 60), int_('skip')) : null;
-    if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks), 'mix' => $mix ? ['msg' => nat_message($campus, $mix), 'next' => $mix['next'], 'count' => $mix['count'], 'rooms' => $mix['rooms']] : null]);
+    $pc = !$mix && str('nationality') !== '' ? place_check($campus, $room, $start, $weeks, str('nationality', 60), int_('skip'), str('gender', 1)) : null;
+    if ($a === 'quote_calc') out(['price' => $pr, 'free' => $free, 'end' => end_date($start, $weeks), 'mix' => $mix ? ['msg' => nat_message($campus, $mix), 'next' => $mix['next'], 'count' => $mix['count'], 'rooms' => $mix['rooms']] : ($pc ? ['msg' => $pc, 'next' => null] : null)]);
     if ($m['role'] !== 'agent') fail('Only agents save quotations.');
     $no = next_no('Q');
     q('INSERT INTO quotes (no, agency_id, user_id, campus, course_id, room_type_id, start_date, weeks, students, total, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -288,11 +289,13 @@ case 'board_csv':
     $byType = []; foreach ($rows as $r) $byType[(int)$r['room_type_id']][] = $r;
     $out = []; $all = 0; $used = 0;
     foreach ($types as $t) {
-        [$labels, $beds] = place_students($t, $byType[(int)$t['id']] ?? []);
-        $rooms = array_map(fn($l) => ['no' => $l, 'stays' => []], $labels); $ix = array_flip($labels); $loose = [];
+        $pl = place_type((int)$t['id']); $labels = $pl['labels'];
+        $beds = []; foreach ($byType[(int)$t['id']] ?? [] as $r) $beds[(int)$r['id']] = array_key_exists((int)$r['id'], $pl['beds']) ? $pl['beds'][(int)$r['id']] : $r['bed'];
+        $clash = array_flip($pl['clash']);
+        $gs = room_genders($t); $rooms = array_map(fn($l, $g) => ['no' => $l, 'g' => $g, 'stays' => []], $labels, $gs); $ix = array_flip($labels); $loose = [];
         foreach ($byType[(int)$t['id']] ?? [] as $r) {
             if ($r['start_date'] > $to || $r['end_date'] < $from) continue;
-            $st = ['id' => (int)$r['id'], 'name' => $r['name'], 'g' => $r['gender'], 'nat' => $r['nationality'], 'start' => $r['start_date'], 'end' => $r['end_date'], 'weeks' => (int)$r['weeks'], 'status' => $r['status'], 'agency' => $r['agency'], 'part' => $r['plan'] ? (int)$r['part'] : null];
+            $st = ['id' => (int)$r['id'], 'name' => $r['name'], 'g' => $r['gender'], 'nat' => $r['nationality'], 'start' => $r['start_date'], 'end' => $r['end_date'], 'weeks' => (int)$r['weeks'], 'status' => $r['status'], 'agency' => $r['agency'], 'part' => $r['plan'] ? (int)$r['part'] : null, 'clash' => isset($clash[(int)$r['id']])];
             $b = $beds[(int)$r['id']] ?? null;
             if ($b !== null && isset($ix[$b])) $rooms[$ix[$b]]['stays'][] = $st; else $loose[] = $st;
         }
@@ -309,7 +312,7 @@ case 'board_csv':
             $lanes = []; usort($r['stays'], fn($x, $y) => $x['start'] <=> $y['start']);
             foreach ($r['stays'] as $s) { $k = 0; while (isset($lanes[$k]) && end($lanes[$k])['end'] >= $s['start']) $k++; $lanes[$k][] = $s; }
             for ($k = 0; $k < max($t['cap'], count($lanes)); $k++) {
-                $line = [$r['no'], ($t['building'] ? $t['building'] . ' · ' : '') . $t['name'], $k + 1];
+                $line = [$r['no'] . (($r['g'] ?? '') === 'M' ? ' (male)' : (($r['g'] ?? '') === 'F' ? ' (female)' : '')), ($t['building'] ? $t['building'] . ' · ' : '') . $t['name'], $k + 1];
                 foreach ($weeks as $w) { $c = ''; foreach ($lanes[$k] ?? [] as $s) if ($s['start'] <= $w['z'] && $s['end'] >= $w['a']) $c = "{$s['name']} ({$s['g']}) {$s['nat']} {$s['weeks']}W" . ($s['status'] === 'pending' ? ' – waiting' : ''); $line[] = $c; }
                 fputcsv($o, $line);
             }
@@ -317,7 +320,24 @@ case 'board_csv':
         exit;
     }
     session_write_close();
-    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
+    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'labels_set' => array_values(array_map(fn($t) => (int)$t['id'], array_filter($types, fn($t) => trim((string)$t['labels']) !== ''))), 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
+
+case 'room_labels':   // the real room numbers of a room type (202, 203 …)
+    $m = need('super', 'sales', 'director', 'president', 'vp');
+    $t = one('SELECT * FROM room_types WHERE id = ?', [int_('id')]); if (!$t) fail('Room type not found.', 404);
+    if ($m['role'] === 'director' && $m['campus'] !== $t['campus']) fail('You can only change rooms at your campus.', 403);
+    $L = array_map(fn($x) => mb_substr(trim((string)$x), 0, 30), is_array($IN['labels'] ?? null) ? $IN['labels'] : []);
+    if (count($L) !== (int)$t['rooms']) fail('Please give a number for every room.');
+    if (in_array('', $L, true)) fail('A room number is empty.');
+    if (count(array_unique(array_map('mb_strtolower', $L))) !== count($L)) fail('Each room number can be used once.');
+    $old = room_labels($t);
+    $GS = array_map(fn($x) => in_array($x = strtoupper(trim((string)$x)), ['M', 'F'], true) ? $x : '', is_array($IN['genders'] ?? null) ? $IN['genders'] : []);
+    $GS = array_slice(array_pad($GS, count($L), ''), 0, count($L));
+    q('UPDATE room_types SET labels = ?, genders = ? WHERE id = ?', [implode(', ', $L), implode(',', $GS), $t['id']]);
+    foreach ($old as $i => $o) if ($o !== $L[$i]) q('UPDATE students SET bed = ? WHERE room_type_id = ? AND bed = ?', ["\x01" . $L[$i], $t['id'], $o]);   // students keep their room when it is renamed
+    q("UPDATE students SET bed = SUBSTR(bed, 2) WHERE room_type_id = ? AND bed LIKE ?", [$t['id'], "\x01%"]);
+    logit('room_numbers', "{$t['campus']} {$t['name']}: " . implode(', ', array_map(fn($l, $g) => $l . ($g ? " ($g)" : ''), $L, $GS)));
+    out(['msg' => 'Room numbers saved']);
 
 case 'board_move':
     $m = need('super', 'sales', 'director', 'president', 'vp');
@@ -330,10 +350,13 @@ case 'board_move':
     $ev = []; foreach ($mates as $o) { $ev[] = [max($o['start_date'], $s['start_date']), 1]; $ev[] = [date('Y-m-d', strtotime(min($o['end_date'], $s['end_date']) . ' +1 day')), -1]; }
     usort($ev, fn($x, $y) => $x <=> $y); $c = 0; $mx = 0; foreach ($ev as $v) { $c += $v[1]; $mx = max($mx, $c); }
     if ($mx >= (int)$s['cap']) fail("Room $to is full on some of these dates.");
+    $rg = room_genders(['rooms' => $s['rooms'], 'labels' => $s['labels'], 'genders' => val('SELECT genders FROM room_types WHERE id = ?', [$s['room_type_id']])])[array_search($to, $labels, true)] ?? '';
+    if ($rg !== '' && $rg !== $s['gender']) fail("Room $to is for " . ($rg === 'F' ? 'female' : 'male') . ' students only.');
+    if ((int)$s['cap'] > 1) foreach ($mates as $o) { $og = val('SELECT gender FROM students WHERE id = ?', [$o['id']]); if ($og && $og !== $s['gender']) fail("Room $to has {$o['name']} on these dates – a room is never shared by male and female students."); }
     $k = nat_key((string)$s['nationality']);
     if ((int)$s['cap'] > 1 && in_array($s['campus'], mix_campuses(), true) && $k !== '' && $k !== 'other')
         foreach ($mates as $o) if (nat_key((string)$o['nationality']) === $k) fail("Room $to already has {$o['name']} from {$o['nationality']} on these dates. {$s['campus']} Campus does not put two students of the same nationality in one room.");
-    q('UPDATE students SET bed = ? WHERE id = ?', [$to, $s['id']]);
+    q('UPDATE students SET bed = ?, bed_lock = 1 WHERE id = ?', [$to, $s['id']]);
     logit('room_move', "{$s['name']} → room $to ({$s['campus']})");
     out(['msg' => "{$s['name']} moved to room $to"]);
 
@@ -394,6 +417,7 @@ case 'register':
     if ($f['dob'] > today()) fail('The date of birth cannot be in the future.');
     if ($ageErr = age_check($f['campus'], $f['dob'], $f['start'])) fail($ageErr);
     if ($mx = nat_conflict($f['campus'], (int)$f['room'], $f['start'], (int)$f['weeks'], $f['nat'], (int)$eid)) fail(nat_message($f['campus'], $mx));
+    if (($e = place_check($f['campus'], (int)$f['room'], $f['start'], (int)$f['weeks'], $f['nat'], (int)$eid, $f['gender']))) fail($e);
     /* a study plan over more campuses: every next part starts the Monday after the previous one ends */
     $legs = [];
     if (!$eid) {
@@ -405,6 +429,7 @@ case 'register':
             if (free_beds($c, $ro, $nextStart, $wk) < 1) fail("Part $n ($c Campus): no free bed in this room type for these dates. Choose another room type.");
             if ($e = age_check($c, $f['dob'], $nextStart)) fail("Part $n: $e");
             if ($mx = nat_conflict($c, $ro, $nextStart, $wk, $f['nat'])) fail("Part $n: " . nat_message($c, $mx));
+            if ($e = place_check($c, $ro, $nextStart, $wk, $f['nat'], 0, $f['gender'])) fail("Part $n: $e");
             $legs[] = ['campus' => $c, 'course' => $co, 'room' => $ro, 'weeks' => $wk, 'start' => $nextStart];
             $nextStart = date('Y-m-d', strtotime($nextStart . ' +' . ($wk * 7) . ' days'));
         }
@@ -454,7 +479,7 @@ case 'register':
     }
     if ($hold) q("UPDATE holds SET status = CASE WHEN beds <= 1 THEN 'used' ELSE status END, beds = beds - 1 WHERE id = ?", [$hold['id']]);
     db()->commit();
-    if ($eid && ((int)$old['room_type_id'] !== (int)$f['room'] || $old['campus'] !== $f['campus'] || $old['start_date'] !== $f['start'] || (int)$old['weeks'] !== (int)$f['weeks'])) q('UPDATE students SET bed = NULL WHERE id = ?', [$eid]);
+    if ($eid && ((int)$old['room_type_id'] !== (int)$f['room'] || $old['campus'] !== $f['campus'] || $old['start_date'] !== $f['start'] || (int)$old['weeks'] !== (int)$f['weeks'])) q('UPDATE students SET bed = NULL, bed_lock = 0 WHERE id = ?', [$eid]);
     if ($eid && !empty($old['plan'])) q("UPDATE students SET agency_id = ?, name = ?, gender = ?, dob = ?, nationality = ?, passport = ?, emer_name = ?, emer_contact = ?, notes = ? WHERE plan = ? AND id <> ? AND status = 'pending'",
         [$aid, $f['name'], $f['gender'], $f['dob'], $f['nat'], $f['pass'], str('emer_name', 160), str('emer_contact', 160), str('notes', 1000), $old['plan'], $eid]);
     logit($eid ? 'register_edit' : 'register', "$no {$f['name']}" . ($legs ? ' · plan of ' . (count($legs) + 1) . ' parts' : ''));

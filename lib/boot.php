@@ -288,7 +288,7 @@ function held_beds(string $campus, int $room, string $start, int $weeks, int $sk
 function ensure_schema(): void {
     static $done = false; if ($done) return; $done = true;
     $ver = (int)setting('schema', '1');
-    if ($ver >= 12) return;
+    if ($ver >= 14) return;
     $sqlite = cfg('driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'; $ref = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
     $t = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -303,7 +303,9 @@ function ensure_schema(): void {
     if ($ver < 10) { foreach ([['name', 'VARCHAR(120) NULL'], ['ip', 'VARCHAR(64) NULL'], ['ua', 'VARCHAR(80) NULL']] as [$c, $ty]) add_col(db(), $sqlite, 'activity', $c, $ty); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
     if ($ver < 11) { add_col(db(), $sqlite, 'students', 'plan', 'VARCHAR(20) NULL'); add_col(db(), $sqlite, 'students', 'part', 'INT NULL'); add_indexes(db(), $sqlite ? 'sqlite' : 'mysql'); }
     if ($ver < 12) { add_col(db(), $sqlite, 'room_types', 'labels', 'TEXT NULL'); add_col(db(), $sqlite, 'students', 'bed', 'VARCHAR(30) NULL'); }
-    setting_set('schema', '12');
+    if ($ver < 13) add_col(db(), $sqlite, 'students', 'bed_lock', 'SMALLINT NOT NULL DEFAULT 0');
+    if ($ver < 14) add_col(db(), $sqlite, 'room_types', 'genders', 'TEXT NULL');
+    setting_set('schema', '14');
 }
 function add_col(PDO $pdo, bool $sqlite, string $t, string $c, string $type): void {
     $has = $sqlite ? (bool)array_filter($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), fn($x) => $x['name'] === $c)
@@ -453,33 +455,77 @@ function room_labels(array $rt): array {
     for ($i = count($l) + 1; count($l) < $n; $i++) { $x = (string)$i; if (!in_array($x, $l, true)) $l[] = $x; }
     return $l;
 }
-function place_students(array $rt, array $stays): array {
-    $labels = room_labels($rt); $cap = max(1, (int)$rt['cap']);
+/* Places the students of one room type into its rooms.
+   Students who already arrived, and students moved by hand, keep their room. Everyone else who has not arrived yet
+   is arranged again by start date, so new bookings always get the best fit. $extra = a booking to try (id 0) without saving. */
+/* male / female rooms: one letter per room (M, F or empty = anyone), in the same order as the room numbers */
+function room_genders(array $rt): array {
+    $n = count(room_labels($rt)); $g = array_map(fn($x) => in_array($x = strtoupper(trim($x)), ['M', 'F'], true) ? $x : '', explode(',', (string)($rt['genders'] ?? '')));
+    return array_slice(array_pad($g, $n, ''), 0, $n);
+}
+function place_type(int $typeId, ?array $extra = null, int $skip = 0, bool $save = true): array {
+    $rt = one('SELECT * FROM room_types WHERE id = ?', [$typeId]);
+    if (!$rt) return ['labels' => [], 'beds' => [], 'clash' => [], 'loose' => []];
+    $labels = room_labels($rt); $cap = max(1, (int)$rt['cap']); $today = today(); $G = array_combine($labels, room_genders($rt)) ?: [];
     $mix = $cap > 1 && in_array($rt['campus'], mix_campuses(), true);
-    $by = array_fill_keys($labels, []);   // label => stays in it
-    $todo = [];
-    foreach ($stays as $s) { if ($s['bed'] !== null && $s['bed'] !== '' && isset($by[$s['bed']])) $by[$s['bed']][] = $s; else $todo[] = $s; }
-    usort($todo, fn($a, $z) => [$a['start_date'], $a['id']] <=> [$z['start_date'], $z['id']]);
-    $fits = function (string $l, array $s, bool $nat) use (&$by, $cap, $mix): bool {
-        $n = 0; $k = nat_key((string)$s['nationality']);
-        foreach ($by[$l] as $o) { if ($o['start_date'] > $s['end_date'] || $o['end_date'] < $s['start_date']) continue;
-            if ($nat && $mix && $k !== '' && $k !== 'other' && nat_key((string)$o['nationality']) === $k) return false; $n++; }
-        /* beds: the most people in the room on any day of this stay */
-        if ($n < $cap) return true;
-        $ev = []; foreach ($by[$l] as $o) { if ($o['start_date'] > $s['end_date'] || $o['end_date'] < $s['start_date']) continue;
+    $rows = all("SELECT id, gender, nationality, start_date, end_date, bed, bed_lock FROM students WHERE room_type_id = ? AND status IN ('pending','confirmed') AND end_date >= ? AND id <> ? ORDER BY start_date, id", [$typeId, $today, $skip]);
+    if ($extra) $rows[] = ['id' => 0, 'gender' => $extra['gender'] ?? '', 'nationality' => $extra['nat'], 'start_date' => $extra['start'], 'end_date' => $extra['end'], 'bed' => null, 'bed_lock' => 0];
+    $by = array_fill_keys($labels, []); $todo = []; $beds = [];
+    foreach ($rows as $s) {
+        $keep = $s['bed'] !== null && isset($by[$s['bed']]) && ((int)$s['bed_lock'] || $s['start_date'] <= $today);
+        if ($keep) { $by[$s['bed']][] = $s; $beds[(int)$s['id']] = $s['bed']; } else $todo[] = $s;
+    }
+    usort($todo, fn($a, $z) => [$a['start_date'], (int)$a['id'] ?: PHP_INT_MAX] <=> [$z['start_date'], (int)$z['id'] ?: PHP_INT_MAX]);
+    $peak = function (array $list, array $s): int { $ev = [];
+        foreach ($list as $o) { if ($o['start_date'] > $s['end_date'] || $o['end_date'] < $s['start_date']) continue;
             $ev[] = [max($o['start_date'], $s['start_date']), 1]; $ev[] = [date('Y-m-d', strtotime(min($o['end_date'], $s['end_date']) . ' +1 day')), -1]; }
-        usort($ev, fn($x, $y) => $x <=> $y); $c = 0; $mx = 0; foreach ($ev as $v) { $c += $v[1]; $mx = max($mx, $c); }
-        return $mx < $cap; };
-    $changed = [];
+        usort($ev, fn($x, $y) => $x <=> $y); $c = 0; $mx = 0; foreach ($ev as $v) { $c += $v[1]; $mx = max($mx, $c); } return $mx; };
+    $sameNat = function (array $list, array $s) use ($mix): bool { if (!$mix) return false; $k = nat_key((string)$s['nationality']); if ($k === '' || $k === 'other') return false;
+        foreach ($list as $o) if ($o['start_date'] <= $s['end_date'] && $o['end_date'] >= $s['start_date'] && nat_key((string)$o['nationality']) === $k) return true; return false; };
+    /* the room is for this gender, and a shared room never has a man and a woman at the same time */
+    $sex = function (string $l, array $list, array $s) use ($G, $cap): bool { $g = (string)($s['gender'] ?? '');
+        if (($G[$l] ?? '') !== '' && $g !== '' && $G[$l] !== $g) return false;
+        if ($cap > 1 && $g !== '') foreach ($list as $o) if ($o['start_date'] <= $s['end_date'] && $o['end_date'] >= $s['start_date'] && ($o['gender'] ?? '') !== '' && $o['gender'] !== $g) return false;
+        return true; };
     foreach ($todo as $s) {
         $pick = null;
-        foreach ($labels as $l) if ($fits($l, $s, true)) { $pick = $l; break; }
-        if ($pick === null) foreach ($labels as $l) if ($fits($l, $s, false)) { $pick = $l; break; }
-        $s['bed'] = $pick; if ($pick !== null) $by[$pick][] = $s;
-        $changed[(int)$s['id']] = $pick;
+        /* fill the fullest clean room first, so whole rooms stay free for later bookings */
+        $best = -1; foreach ($labels as $l) if ($sex($l, $by[$l], $s) && $peak($by[$l], $s) < $cap && !$sameNat($by[$l], $s)) { $n = count(array_filter($by[$l], fn($o) => $o['start_date'] <= $s['end_date'] && $o['end_date'] >= $s['start_date'])); if ($n > $best) { $best = $n; $pick = $l; } }
+        if ($pick === null) foreach ($labels as $l) if ($sex($l, $by[$l], $s) && $peak($by[$l], $s) < $cap) { $pick = $l; break; }
+        if ($pick !== null) $by[$pick][] = $s;
+        $beds[(int)$s['id']] = $pick;
     }
-    if ($changed) foreach ($changed as $id => $l) if ($l !== null) q('UPDATE students SET bed = ? WHERE id = ?', [$l, $id]);
-    $out = [];
-    foreach ($stays as $s) $out[(int)$s['id']] = array_key_exists((int)$s['id'], $changed) ? $changed[(int)$s['id']] : $s['bed'];
-    return [$labels, $out];
+    /* if the quick way left someone without a clean room, search other arrangements (bounded, so it stays fast) */
+    $bad = false; foreach ($todo as $s) { $l = $beds[(int)$s['id']]; if ($l === null) { $bad = true; break; } $o = array_values(array_filter($by[$l], fn($x) => $x !== $s)); if ($sameNat($o, $s)) { $bad = true; break; } }
+    if ($bad && count($todo) <= 400) {
+        $base = array_fill_keys($labels, []); foreach ($rows as $s) { $l = $beds[(int)$s['id']] ?? null; $isTodo = false; foreach ($todo as $t) if ($t === $s) { $isTodo = true; break; } if (!$isTodo && $l !== null) $base[$l][] = $s; }
+        $steps = 0; $res = [];
+        $dfs = function (int $i, array $cur) use (&$dfs, &$steps, &$res, $todo, $labels, $cap, $peak, $sameNat, $sex, $G): bool {
+            if ($i === count($todo)) { $res = $cur; return true; }
+            if (++$steps > 30000) return false;
+            $s = $todo[$i]; $tried = [];
+            foreach ($labels as $l) { $sig = ($G[$l] ?? '') . json_encode(array_map(fn($o) => [$o['start_date'], $o['end_date'], nat_key((string)$o['nationality']), $o['gender'] ?? ''], $cur[$l]));
+                if (isset($tried[$sig])) continue; $tried[$sig] = 1;   // identical rooms: try only one of them
+                if ($sex($l, $cur[$l], $s) && $peak($cur[$l], $s) < $cap && !$sameNat($cur[$l], $s)) { $cur[$l][] = $s; if ($dfs($i + 1, $cur)) return true; array_pop($cur[$l]); } }
+            return false; };
+        if ($dfs(0, $base)) { $by = $res; foreach ($res as $l => $list) foreach ($list as $s) $beds[(int)$s['id']] = $l; }
+    }
+    $clash = []; $loose = [];
+    foreach ($beds as $id => $l) { if ($l === null) { $loose[] = $id; continue; }
+        $me = null; $others = []; foreach ($by[$l] as $o) { if ((int)$o['id'] === $id) $me = $o; else $others[] = $o; }
+        if ($me && $sameNat($others, $me)) $clash[] = $id; }
+    if ($save) foreach ($todo as $s) { $id = (int)$s['id']; if ($id && ($beds[$id] ?? null) !== $s['bed']) q('UPDATE students SET bed = ? WHERE id = ?', [$beds[$id], $id]); }
+    return ['labels' => $labels, 'beds' => $beds, 'clash' => $clash, 'loose' => $loose];
+}
+/* null = this booking fits into a real room; otherwise the reason */
+function place_check(string $campus, int $typeId, string $start, int $weeks, string $nat, int $skip = 0, string $gender = ''): ?string {
+    $p = place_type($typeId, ['gender' => $gender, 'nat' => $nat, 'start' => $start, 'end' => end_date($start, $weeks)], $skip, false);
+    if (in_array(0, $p['loose'], true)) {
+        $rt = one('SELECT * FROM room_types WHERE id = ?', [$typeId]); $gs = $rt ? room_genders($rt) : [];
+        $who = $gender === 'F' ? 'female' : ($gender === 'M' ? 'male' : '');
+        if ($who && $gs && (in_array($gender === 'F' ? 'M' : 'F', $gs, true) || (int)$rt['cap'] > 1)) return "No room of this type has a free bed for a $who student for the whole stay (" . (in_array($gender === 'F' ? 'M' : 'F', $gs, true) ? 'some rooms are for ' . ($gender === 'F' ? 'male' : 'female') . ' students only' : 'a shared room is never used by male and female students at the same time') . '). Choose another room type or start date.';
+        return 'No room of this type has a free bed for the whole stay. Choose another room type or start date.';
+    }
+    if (in_array(0, $p['clash'], true)) return "$campus Campus does not put two students of the same nationality in one room, and every room of this type with a free bed already has a student from $nat on these dates. Choose another room type or start date.";
+    return null;
 }
