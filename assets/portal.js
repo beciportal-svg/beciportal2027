@@ -114,15 +114,15 @@ const EXEC = () => ROLE === 'president' || ROLE === 'vp';
 const ACTS = () => ['super', 'sales', 'director'].includes(ROLE) || EXEC();
 const MENU = {
   agent: ['home', 'quote', 'rooms', 'register', 'students', 'invoices'],
-  sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
-  president: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
-  vp: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
-  director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup'],
-  marketing: ['home', 'approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
+  sales: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+  president: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+  vp: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+  director: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+  marketing: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
   super: ['home', 'approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'setup', 'users', 'logs'],
   student: ['home', 'schedule', 'attendance', 'level', 'reports', 'exams', 'certs'] };
-/* only agents and sales managers register students (and the Super Admin) */
-const CANREG = () => ['agent', 'sales', 'super'].includes(ROLE) && (ROLE === 'agent' || (ME.pages || []).includes('register'));
+/* who registers students is set by the Super Admin in Users & Roles › Role access */
+const CANREG = () => ROLE !== 'student' && MENU[ROLE].includes('register');
 const TABS = { president: ['home', 'approvals', 'students', 'invoices', 'rooms'], vp: ['home', 'approvals', 'students', 'invoices', 'rooms'], student: ['home', 'schedule', 'attendance', 'level', 'reports'], agent: ['home', 'quote', 'register', 'students', 'invoices'], sales: ['home', 'approvals', 'students', 'invoices', 'agencies'], director: ['home', 'approvals', 'students', 'invoices', 'rooms'], marketing: ['home', 'approvals', 'students', 'agencies', 'rooms'], super: ['home', 'approvals', 'students', 'invoices', 'agencies'] };
 let B, ME, ROLE, cur = '', counts = {};
 /* the address bar always shows just beciportal.com – the open page lives in history state (back/forward work) and survives a reload */
@@ -1135,20 +1135,20 @@ SCREENS.users = async () => {
   const d = await api('users');
   const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : r === 'president' || r === 'vp' ? 'exec' : 'pending'}">${esc({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
   paint(head('Users & Roles', 'Eight kinds of accounts. New accounts get a temporary password that they change at their first sign-in.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
-  <details class="card rolesbox"><summary><span class="gti">${ic('users', '')}</span><span><b>What each role can do</b><small>8 kinds of accounts · tap to open</small></span><i aria-hidden="true">›</i></summary><div class="g4">
-    <div class="card"><h2>${role('super')}</h2><p class="note">Everything: admin setup (prices, rooms), users &amp; roles, approvals, all students and invoices.</p></div>
-    <div class="card"><h2>${role('president')} ${role('vp')}</h2><p class="note">BECI leaders. See every campus, student, agency, invoice and quotation. Approve registrations and agencies, hold rooms, mark invoices paid and set prices.</p></div>
-    <div class="card"><h2>${role('sales')}</h2><p class="note">Approves agencies and registrations, follows invoices and payments, imports from EduCare. Can look after certain countries (e.g. Korea, Japan): their lists open with those countries first.</p></div>
-    <div class="card"><h2>${role('marketing')}</h2><p class="note">Sees every campus: students, agencies, open rooms, quotations and invoices. Approves registrations and new agencies, and sets prices.</p></div>
-    <div class="card"><h2>${role('director')}</h2><p class="note">Sees every campus. Approves and registers students, holds rooms, marks invoices paid and sets room prices for their own campus (EOP, Sparta or City).</p></div>
-    <div class="card"><h2>${role('agent')}</h2><p class="note">Partner agency staff: quotations, room availability, registering students. Sees only their own agency.</p></div>
-    <div class="card"><h2>${role('student')}</h2><p class="note">Signs in with their EduCare account. Sees only their own schedule, attendance, level, reports, exams and certificates.</p></div></div></details>
+  <section class="card racc"><div class="racch"><div><h2>Role access</h2><p class="note">Switch a page on or off for <b>every account of a role</b>. One account can still be limited with Manage ⋯ › Access.</p></div></div>
+    <div class="raccg">${Object.keys(d.roleCan).map(r => `<div class="racr" data-role="${r}"><div class="racrh">${role(r)}<button type="button" class="lnk" data-rreset="${r}">Default</button></div>
+      ${d.roleCan[r].map(k => `<label class="racp"><span>${esc(d.pageNames[k] || k)}</span><span class="sw"><input type="checkbox" data-rp="${r}" value="${k}" ${(d.rolePages[r] || []).includes(k) ? 'checked' : ''}><i></i></span></label>`).join('')}</div>`).join('')}</div>
+    <p class="note" style="margin:10px 0 0">Super Admin always has everything. Changes work the next time those accounts open or refresh a page.</p></section>
   <div class="tool"><label class="search">${ic('search', '')}<input type="search" id="uq" placeholder="Search name, username or agency"></label>
     <div class="seg" id="useg">${[['', 'All'], ['staff', 'BECI staff'], ['agent', 'Agents'], ['student', 'Students']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${k === ''}">${t}<em>${d.list.filter(u => !k || (k === 'staff' ? !['agent', 'student'].includes(u.role) : u.role === k)).length}</em></button>`).join('')}</div></div>
   <section class="card"><div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Role</th><th>Agency / campus / country</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
     ${d.list.map(u => `<tr data-ur="${['agent', 'student'].includes(u.role) ? u.role : 'staff'}" data-uq="${esc((u.name + ' ' + (u.username || '') + ' ' + (u.agency || '') + ' ' + (u.email || '')).toLowerCase())}"><td><div class="uname"><button type="button" class="avbtn sm" data-ph="${u.id}" aria-label="Photo of ${esc(u.name)}">${avHtml(u)}</button><div><b>${esc(u.name)}</b><small>@${esc(u.username || '')}${u.email && u.email !== u.username ? ' · ' + esc(u.email) : ''}</small></div></div></td><td class="m2">${role(u.role)}</td><td class="m2">${(t => t ? esc(t) : '<span class="dash">—</span>')(u.agency || (u.role === 'director' && u.campus ? u.campus + ' Campus' : '') || (u.role === 'sales' ? (u.country || 'All countries') : '') || (u.educare_id ? 'EduCare ID ' + u.educare_id : ''))}${u.role === 'sales' ? ` <button class="lnk" type="button" data-ctry="${u.id}">Change</button>` : ''}</td><td class="nw hide-m">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td class="mr">${u.active == 1 ? (u.must_change == 1 ? '<span class="st pending">Temp password</span>' : '<span class="st ok">On</span>') : '<span class="st off">Off</span>'}</td>
       <td class="m2 uacts">${u.id == ME.id ? '<a class="b" href="#profile">My profile</a>' : `<button class="b" type="button" data-mng="${u.id}">Manage ⋯</button>`}</td></tr>`).join('')}</tbody></table></div><p class="empty" id="uempty" hidden>No account matches.</p></section>`);
+  $$('[data-rp]').forEach(i => i.onchange = async () => { const r = i.dataset.rp, pages = $$(`[data-rp="${r}"]:checked`).map(x => x.value);
+    try { const x = await api('role_pages', { role: r, pages }); d.rolePages[r] = x.pages; toast(x.msg); } catch (er) { i.checked = !i.checked; toast(er.message, 'err'); } });
+  $$('[data-rreset]').forEach(b => b.onclick = async () => { const r = b.dataset.rreset;
+    try { const x = await api('role_pages', { role: r, reset: 1 }); d.rolePages[r] = x.pages; $$(`[data-rp="${r}"]`).forEach(i => i.checked = x.pages.includes(i.value)); toast(x.msg.replace('Saved', 'Default pages')); } catch (er) { toast(er.message, 'err'); } });
   const tempSheet = (name, un, t) => {
     const site = location.origin + '/';
     const msg = `Hi ${name}! Here is your BECI Integrated System account.\n\nWebsite: ${site}\nUsername: ${un}\nPassword: ${t}\n\nPlease change your password after you sign in.`;
@@ -1573,6 +1573,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
+  { v: '1.6', k: 'new', t: 'Role access', p: 'Users & Roles › Role access: switch a page on or off for every account of a role at once – for example Registration for all Campus Directors.', ok: ROLE === 'super' },
   { v: '1.6', k: 'new', t: 'Quotations over more campuses', p: 'In Quotation, tap “Add another campus after this” – like in Registration. The PDF and email show every part with the registration fee once, and “Register” takes all campuses along.', ok: has('quote') },
   { v: '1.6', k: 'new', t: 'All prices on one page', p: 'Admin setup › Prices: registration fee, every course and every room of each campus. Type a price and it saves by itself.', ok: (['sales', 'director', 'marketing', 'super'].includes(ROLE) || EXEC()) && has('setup') },
   { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },

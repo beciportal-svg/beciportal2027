@@ -66,7 +66,7 @@ const ACTION_PAGES = [
     'register' => ['register'],
     'setup' => ['setup'], 'setup_item' => ['setup'], 'price_set' => ['setup'], 'setup_remove' => ['setup'], 'setup_setting' => ['setup'], 'setup_sample' => ['setup'], 'demo_fill' => ['setup'], 'demo_clear' => ['setup'], 'setup_save' => ['setup'],
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
-    'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'activity' => ['users'],
+    'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'role_pages' => ['users'], 'activity' => ['users'],
 ];
 if (isset(ACTION_PAGES[$a]) && ($mm = me()) && $mm['role'] !== 'student' && !array_intersect(ACTION_PAGES[$a], my_pages($mm))) fail('This page is switched off for your account. Ask the Super Admin.', 403);
 
@@ -425,7 +425,7 @@ case 'hold_release':
 
 /* ---------------- registration (with document upload) ---------------- */
 case 'register':
-    $m = need('agent', 'super', 'sales');   // only agents and sales managers register (and the Super Admin)
+    $m = need('agent', 'super', 'sales', 'director', 'marketing', 'president', 'vp');   // who registers is set in Users & Roles › Role access (page 'register')
     $aid = $m['role'] === 'agent' ? (int)$m['agency_id'] : int_('agency');
     /* edit: a registration can be changed while it is still pending */
     $eid = int_('edit'); $old = null;
@@ -870,7 +870,7 @@ case 'users':
     need('super');
     ensure_schema();
     out(['list' => all('SELECT u.id, u.name, u.username, CASE WHEN u.email LIKE \'%@users.beciportal\' THEN \'\' ELSE u.email END AS email, u.role, u.campus, u.country, u.pages, u.photo, u.educare_id, u.active, u.must_change, u.last_login, a.name AS agency FROM users u LEFT JOIN agencies a ON a.id = u.agency_id ORDER BY CASE u.role WHEN \'super\' THEN 0 WHEN \'president\' THEN 1 WHEN \'vp\' THEN 1 WHEN \'sales\' THEN 1 WHEN \'director\' THEN 2 WHEN \'marketing\' THEN 3 WHEN \'agent\' THEN 4 ELSE 5 END, a.name, u.name'),
-         'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name"), 'rolePages' => ROLE_PAGES, 'pageNames' => PAGES, 'countries' => array_column(all("SELECT DISTINCT country FROM agencies WHERE country <> '' ORDER BY country"), 'country')]);
+         'agencies' => all("SELECT id, name FROM agencies WHERE status = 'approved' ORDER BY name"), 'rolePages' => array_combine(array_keys(ROLE_PAGES), array_map('role_pages', array_keys(ROLE_PAGES))), 'roleCan' => ROLE_CAN, 'roleDefault' => ROLE_PAGES, 'pageNames' => PAGES, 'countries' => array_column(all("SELECT DISTINCT country FROM agencies WHERE country <> '' ORDER BY country"), 'country')]);
 
 case 'user_add':
     $m = need('super');
@@ -917,11 +917,21 @@ case 'user_country':   // which countries a Sales manager looks after
     logit('user_country', ($u['username'] ?? $u['email']) . ': ' . ($c ?: 'all countries'));
     out(['msg' => $u['name'] . ($c ? ' · ' . $c : ' · all countries'), 'country' => $c]);
 
+case 'role_pages':   // switch a page on or off for every account of a role
+    need('super');
+    $role = str('role'); if (!isset(ROLE_CAN[$role])) fail('This role always has its full set of pages.');
+    $set = json_decode((string)setting('role_pages', ''), true); if (!is_array($set)) $set = [];
+    if (!empty($IN['reset'])) unset($set[$role]);
+    else $set[$role] = array_values(array_intersect(ROLE_CAN[$role], array_map('strval', (array)($IN['pages'] ?? []))));
+    setting_set('role_pages', json_encode($set));
+    logit('role_pages', ROLES[$role] . ': ' . (isset($set[$role]) ? (implode(', ', $set[$role]) ?: 'nothing') : 'default'));
+    out(['msg' => 'Saved for every ' . ROLES[$role] . ' account', 'pages' => $set[$role] ?? ROLE_PAGES[$role]]);
+
 case 'user_pages':   // which pages one account can open ('' = everything its role has)
     need('super');
     $u = one('SELECT * FROM users WHERE id = ?', [int_('id')]); if (!$u) fail('Not found.', 404);
     if (in_array($u['role'], ['super', 'student'], true)) fail('Super Admin and student accounts always have their full set of pages.');
-    $all = ROLE_PAGES[$u['role']] ?? [];
+    $all = role_pages($u['role']);
     $want = array_values(array_intersect($all, array_map('strval', (array)($IN['pages'] ?? []))));
     $val = empty($IN['reset']) && count($want) !== count($all) ? implode(',', $want) : null;
     q('UPDATE users SET pages = ?, v = v WHERE id = ?', [$val, $u['id']]);

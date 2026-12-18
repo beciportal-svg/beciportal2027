@@ -1281,3 +1281,12 @@ body.hastab .tabbar{overflow:hidden;box-sizing:border-box;max-width:100vw}body.h
 .pz:focus-within{border-color:var(--g);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 18%,transparent)}
 .pz.ro{border-color:transparent;opacity:.7}
 @media (max-width:600px){.prgrid{grid-template-columns:1fr}}
+/* ---- Users & Roles › Role access ---- */
+.racc{margin-bottom:18px}
+.racch h2{margin:0 0 2px}
+.raccg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
+.racr{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.racrh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.racrh .lnk{font-size:12px}
+.racp{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}
+.racp:first-of-type{border-top:0}

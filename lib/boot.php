@@ -325,9 +325,24 @@ const ROLE_PAGES = [
     'agent' => ['quote', 'rooms', 'register', 'students', 'invoices'],
     'student' => [],
 ];
+/* pages a role CAN be given (Users & Roles › Role access switches them on or off for the whole role) */
+const ROLE_CAN = [
+    'agent' => ['quote', 'rooms', 'register', 'students', 'invoices'],
+    'president' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'vp' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'sales' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'director' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+    'marketing' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup'],
+];
+/* what every account of a role opens: the Super Admin's role switches, or the role's default */
+function role_pages(string $role): array {
+    if (!isset(ROLE_CAN[$role])) return ROLE_PAGES[$role] ?? [];
+    static $set = null; if ($set === null) { $set = json_decode((string)setting('role_pages', ''), true); if (!is_array($set)) $set = []; }
+    return isset($set[$role]) && is_array($set[$role]) ? array_values(array_intersect(ROLE_CAN[$role], $set[$role])) : (ROLE_PAGES[$role] ?? []);
+}
 function my_pages(?array $m = null): array {
     $m = $m ?? me(); if (!$m) return [];
-    $all = ROLE_PAGES[$m['role']] ?? [];
+    $all = $m['role'] === 'super' || $m['role'] === 'student' ? (ROLE_PAGES[$m['role']] ?? []) : role_pages($m['role']);
     if ($m['role'] === 'super' || $m['role'] === 'student' || ($m['pages'] ?? null) === null || $m['pages'] === '') return $all;
     return array_values(array_intersect($all, explode(',', (string)$m['pages'])));
 }
