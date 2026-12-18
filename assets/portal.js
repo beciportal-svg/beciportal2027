@@ -515,7 +515,6 @@ SCREENS.register = async () => {
       <label class="f"><span>Campus <span class="req">*</span></span><div class="pick" data-pick="campus">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${c === p.campus}">${c}</button>`).join('')}</div></label>
       <div class="fg"><label class="f"><span>Course <span class="req">*</span></span><select name="course">${opts(B.courses.map(c => [c.id, c.name]), p.course)}</select></label>
       <label class="f"><span>Room type <span class="req">*</span></span><select name="room">${roomOpts(p.campus, p.room)}</select></label>
-      <label class="f">Meal plan<select name="meal">${opts([['3 meals (weekdays)', '3 meals (weekdays)'], ['3 meals (every day)', '3 meals (every day)']], '')}</select></label>
       <label class="f"><span>Start date <span class="req">*</span></span><input type="date" name="start" value="${esc(p.start)}" min="${esc(B.today)}"></label>
       <label class="f"><span>Duration <span class="req">*</span></span><select name="weeks">${opts(WEEKS.map(w => [w, w + ' weeks']), p.weeks)}</select></label></div>
       <div id="legs"></div>
@@ -539,8 +538,7 @@ SCREENS.register = async () => {
     <button class="b p big" type="button" id="rgo" style="width:100%">${ED ? '💾 Save changes' : ic('register', '') + 'Register student'}</button><p class="note" id="rmsg"></p></aside></div>`);
   REG = null;
   const f = $('#rgf');
-  if (ED) { ['name', 'dob', 'passport', 'emer_name', 'emer_contact', 'notes', 'meal'].forEach(k => { if (f[k] && ED[k] != null) f[k].value = ED[k]; }); if (ED.gender) f.gender.value = ED.gender; if (f.agency && ED.agency) f.agency.value = ED.agency;
-    if (f.meal && ED.meal && !f.meal.value) f.meal.insertAdjacentHTML('afterbegin', `<option value="${esc(ED.meal)}" selected>${esc(ED.meal)}</option>`);
+  if (ED) { ['name', 'dob', 'passport', 'emer_name', 'emer_contact', 'notes'].forEach(k => { if (f[k] && ED[k] != null) f[k].value = ED[k]; }); if (ED.gender) f.gender.value = ED.gender; if (f.agency && ED.agency) f.agency.value = ED.agency;
     f.start.min = ED.start < B.today ? ED.start : B.today; $('#rgCancel').onclick = () => { navTo('students'); setTimeout(() => studentSheet(ED.edit), 350); }; }
   const campusV = () => $('[data-pick=campus] [aria-pressed=true]', f)?.dataset.v;
   /* ---- study plan: extra parts, each starts the Monday after the previous part ---- */
@@ -588,7 +586,7 @@ SCREENS.register = async () => {
         <div class="plan">${rows.map((x, i) => `<div class="pl ${x.ok ? '' : 'bad'}"><span class="pld" style="--cc:var(--${x.c.toLowerCase()})"></span><div><b>Part ${i + 1} · ${camp(x.c)}</b><small>${esc(fd(x.s))} · ${x.w} weeks · ${esc(x.crs || '')} · ${esc(x.rm || '')}</small></div><b class="plp">${usd(x.sub)}</b></div>`).join('')}</div>
         <div class="ln"><span>Registration fee (once)</span><b>${usd(fee)}</b></div><div class="tot"><span>Total · ${rows.reduce((a, x) => a + x.w, 0)} weeks</span><b>${usd(tot + fee)}</b></div>`;
     } else
-    $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
+    $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))}</b></div>${price}${avl}`;
     const age = ageOn(f.dob.value, v.start), rule = ageRule(v.campus), fits = ageFits(v.campus, f.dob.value, v.start);
     const an = $('#ageNote'); if (an) { an.className = 'agen' + (f.dob.value ? (fits ? ' good' : ' bad') : '');
       an.innerHTML = !f.dob.value ? (rule ? `${esc(v.campus)} Campus: ages ${ageText(rule)} only` : '') : fits ? `Age ${age} on the start date${rule ? ` ✓ fits ${esc(v.campus)} (${ageText(rule)})` : ''}`
@@ -770,7 +768,7 @@ async function studentSheet(id) {
   try { s = (await api('student', { id })).s; } catch (e) { sheet('Student', `<p class="note">${esc(e.message)}</p>`); return; }
   const staff = ACTS() || ROLE === 'marketing', edu = s.source === 'educare';
   const kv = [['Reg. no.', s.no || '—'], ['Agency', s.agency], ...(edu ? [] : [['Gender', s.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', s.dob ? `${fd(s.dob)} · age ${ageOn(s.dob)}` : '—'], ['Nationality', s.nationality], ['Passport no.', s.passport],
-    ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${staff && s.bed ? 'No. ' + s.bed + ' · ' : ''}${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
+    ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${staff && s.bed ? 'No. ' + s.bed + ' · ' : ''}${s.room}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
   const body = `<div class="acts" style="justify-content:space-between"><div><h2 style="margin:0;font-size:22px">${esc(s.name)}</h2>${edu ? '<p class="note">Added from EduCare</p>' : ''}</div>${pill(s.status)}</div>
     ${s.status === 'rejected' && s.reason ? `<div class="why"><b>Reason:</b> ${esc(s.reason)}</div>` : ''}
     ${s.parts && s.parts.length > 1 ? `<div><b style="font-size:14px">Study plan · ${s.parts.length} campuses · ${s.parts.reduce((a, x) => a + +x.weeks, 0)} weeks</b><div class="plan">${s.parts.map(x => `<div class="pl" ${+x.id === +s.id ? 'style="outline:1.5px solid var(--g)"' : `data-goto="${x.id}" role="button" tabindex="0" style="cursor:pointer"`}><span class="pld" style="--cc:var(--${x.campus.toLowerCase()})"></span><div><b>Part ${x.part} · ${esc(x.campus)} Campus</b><small>${esc(fd(x.start_date))} – ${esc(fd(x.end_date))} · ${x.weeks} weeks · ${esc(x.course || '')} · ${esc(x.room || '')}</small></div>${pill(x.status)}</div>`).join('')}</div>${staff && s.status === 'pending' ? '<p class="note">Approving or rejecting decides every part together.</p>' : ''}</div>` : ''}
@@ -787,7 +785,7 @@ async function studentSheet(id) {
   const el = sheet(s.no || 'Student', body, foot);
   $('#apr', el)?.addEventListener('click', () => decide(s.id, 'approve'));
   $$('[data-goto]', el).forEach(g => g.addEventListener('click', () => { closeSheet(); setTimeout(() => studentSheet(+g.dataset.goto), 300); }));
-  $('#sEdit', el)?.addEventListener('click', () => { closeSheet(); REG = { edit: s.id, no: s.no, plan: s.plan || '', part: s.part || 1, agency: s.agency_id, name: s.name, gender: s.gender, dob: s.dob, nationality: s.nationality, passport: s.passport, campus: s.campus, course: s.course_id, room: s.room_type_id, meal: s.meal, start: s.start_date, weeks: s.weeks, emer_name: s.emer_name, emer_contact: s.emer_contact, notes: s.notes, docs: s.docs || [] }; go('register'); });
+  $('#sEdit', el)?.addEventListener('click', () => { closeSheet(); REG = { edit: s.id, no: s.no, plan: s.plan || '', part: s.part || 1, agency: s.agency_id, name: s.name, gender: s.gender, dob: s.dob, nationality: s.nationality, passport: s.passport, campus: s.campus, course: s.course_id, room: s.room_type_id, start: s.start_date, weeks: s.weeks, emer_name: s.emer_name, emer_contact: s.emer_contact, notes: s.notes, docs: s.docs || [] }; go('register'); });
   $('#rej', el)?.addEventListener('click', () => { const w = $('#whyBox', el); if (w.hidden) { w.hidden = false; $('#why', el).focus(); $('#rej', el).textContent = 'Send rejection'; return; } decide(s.id, 'reject', $('#why', el).value); });
 }
 async function decide(id, d, reason) {
@@ -1476,6 +1474,7 @@ const APP_VER = RELEASES[0].v;
 const NEWS = () => [
   { v: '1.6', k: 'new', t: 'Comprehensive view of all rooms', p: 'Room Check › Comprehensive view: every room of a campus, week by week, with each student\'s name, nationality, gender and weeks – like the room sheet. Search, move a student, or download for Excel.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Real room numbers', p: 'Tap ✎ Add room numbers in the comprehensive view (or Admin setup › Rooms) and type 202, 203 … Students keep their room when you rename it.', ok: ['super', 'sales', 'director', 'president', 'vp'].includes(ROLE) },
+  { v: '1.6', k: 'better', t: 'No meal plan to choose', p: 'Registration no longer asks for a meal plan.', ok: has('register') },
   { v: '1.6', k: 'rule', t: 'Male and female rooms', p: 'Set each room to ♂ male, ♀ female or anyone (like the floors in the room sheet). Students only go to rooms of their gender, and a shared room never has male and female students at the same time.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'better', t: 'Smarter room placing', p: 'Students who have not arrived yet are arranged into the best rooms by themselves, so the nationality rule is kept without extra work. Students already staying, and anyone you moved by hand, keep their room.', ok: ROLE !== 'agent' && ROLE !== 'student' },
   { v: '1.5', k: 'new', t: 'Study plans over more campuses', p: 'For example 4 weeks EOP → 4 weeks Sparta → 4 weeks City. In Registration, tap “Add another campus after this”. Dates follow on by themselves; one approval and one invoice for the whole plan.', ok: has('register') || has('approvals') },

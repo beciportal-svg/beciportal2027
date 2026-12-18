@@ -1208,3 +1208,4 @@ tr.lg-bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 @media (max-width:350px){.ttl{font-size:14px}}
 @media (max-width:480px){#gtab{display:flex;width:100%}#gtab button{flex:1;padding-left:6px;padding-right:6px;font-size:13px;white-space:nowrap}#gtab em{margin-left:3px}}
 @media (max-width:480px){#gtab em{display:none}}
+#rgf .fs + .fs{margin-top:26px}
