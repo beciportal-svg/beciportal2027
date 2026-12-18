@@ -300,7 +300,7 @@ case 'board_csv':
             if ($b !== null && isset($ix[$b])) $rooms[$ix[$b]]['stays'][] = $st; else $loose[] = $st;
         }
         $all += count($labels) * (int)$t['cap'];
-        $out[] = ['id' => (int)$t['id'], 'name' => $t['name'], 'building' => $t['building'], 'cap' => (int)$t['cap'], 'rooms' => $rooms, 'loose' => $loose, 'held' => held_beds($campus, (int)$t['id'], $from, $nw)];
+        $out[] = ['id' => (int)$t['id'], 'name' => $t['name'], 'wk' => (float)$t['price_week'], 'building' => $t['building'], 'cap' => (int)$t['cap'], 'rooms' => $rooms, 'loose' => $loose, 'held' => held_beds($campus, (int)$t['id'], $from, $nw)];
     }
     $weeks = []; for ($i = 0; $i < $nw; $i++) { $wa = date('Y-m-d', strtotime("$from +" . ($i * 7) . ' days')); $weeks[] = ['a' => $wa, 'z' => date('Y-m-d', strtotime("$wa +6 days"))]; }
     if ($a === 'board_csv') {
@@ -320,7 +320,7 @@ case 'board_csv':
         exit;
     }
     session_write_close();
-    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'is_super' => $m['role'] === 'super', 'labels_set' => array_values(array_map(fn($t) => (int)$t['id'], array_filter($types, fn($t) => trim((string)$t['labels']) !== ''))), 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
+    out(['campus' => $campus, 'from' => $from, 'to' => $to, 'weeks' => $weeks, 'types' => $out, 'is_super' => $m['role'] === 'super', 'can_edit' => in_array($m['role'], ['super', 'sales', 'marketing'], true) || ($m['role'] === 'director' && $m['campus'] === $campus), 'labels_set' => array_values(array_map(fn($t) => (int)$t['id'], array_filter($types, fn($t) => trim((string)$t['labels']) !== ''))), 'can_move' => in_array($m['role'], ['super', 'sales', 'director', 'president', 'vp'], true) && ($m['role'] !== 'director' || $m['campus'] === $campus)]);
 
 case 'rooms_sheet':   // see (do = '') or apply (do = 'apply') the room list from the BECI room sheet
     $m = need('super');
@@ -345,17 +345,18 @@ case 'rooms_sheet':   // see (do = '') or apply (do = 'apply') the room list fro
     out(['msg' => 'Room list applied: ' . array_sum(array_map(fn($p) => count($p['rooms']), $plan)) . ' rooms in ' . count($plan) . ' room types']);
 
 case 'room_labels':   // the real room numbers of a room type (202, 203 …)
-    $m = need('super', 'sales', 'director', 'president', 'vp');
+    $m = need('super', 'sales', 'director', 'marketing');
     $t = one('SELECT * FROM room_types WHERE id = ?', [int_('id')]); if (!$t) fail('Room type not found.', 404);
     if ($m['role'] === 'director' && $m['campus'] !== $t['campus']) fail('You can only change rooms at your campus.', 403);
     $L = array_map(fn($x) => mb_substr(trim((string)$x), 0, 30), is_array($IN['labels'] ?? null) ? $IN['labels'] : []);
-    if (count($L) !== (int)$t['rooms']) fail('Please give a number for every room.');
+    if (count($L) > 999) fail('Too many rooms.');
     if (in_array('', $L, true)) fail('A room number is empty.');
     if (count(array_unique(array_map('mb_strtolower', $L))) !== count($L)) fail('Each room number can be used once.');
     $old = room_labels($t);
     $GS = array_map(fn($x) => in_array($x = strtoupper(trim((string)$x)), ['M', 'F'], true) ? $x : '', is_array($IN['genders'] ?? null) ? $IN['genders'] : []);
     $GS = array_slice(array_pad($GS, count($L), ''), 0, count($L));
-    q('UPDATE room_types SET labels = ?, genders = ? WHERE id = ?', [implode(', ', $L), implode(',', $GS), $t['id']]);
+    $old = array_slice($old, 0, count($L));
+    q('UPDATE room_types SET labels = ?, genders = ?, rooms = ? WHERE id = ?', [implode(', ', $L) ?: null, implode(',', $GS), count($L), $t['id']]);
     foreach ($old as $i => $o) if ($o !== $L[$i]) q('UPDATE students SET bed = ? WHERE room_type_id = ? AND bed = ?', ["\x01" . $L[$i], $t['id'], $o]);   // students keep their room when it is renamed
     q("UPDATE students SET bed = SUBSTR(bed, 2) WHERE room_type_id = ? AND bed LIKE ?", [$t['id'], "\x01%"]);
     logit('room_numbers', "{$t['campus']} {$t['name']}: " . implode(', ', array_map(fn($l, $g) => $l . ($g ? " ($g)" : ''), $L, $GS)));
@@ -745,7 +746,13 @@ case 'setup':
 case 'setup_item':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');
     $id = int_('id'); $kind = str('kind');
-    if ($m['role'] !== 'super') {   // managers change prices only
+    /* sales managers, marketing managers and campus directors also set up room types (directors: their own campus) */
+    $roomEd = $kind === 'room' && in_array($m['role'], ['sales', 'director', 'marketing'], true);
+    if ($roomEd && $m['role'] === 'director') {
+        if ($id && ($x = one('SELECT campus FROM room_types WHERE id = ?', [$id])) && $x['campus'] !== $m['campus']) fail("You set up rooms for {$m['campus']} Campus only.", 403);
+        if (str('campus') !== $m['campus']) fail("You set up rooms for {$m['campus']} Campus only.", 403);
+    }
+    if ($m['role'] !== 'super' && !$roomEd) {   // other managers change prices only
         $wk = max(0, (float)($IN['wk'] ?? 0));
         if ($kind === 'course') { if (!one('SELECT id FROM courses WHERE id = ?', [$id])) fail('Course not found.', 404); q('UPDATE courses SET price_week = ? WHERE id = ?', [$wk, $id]); logit('price', "course #$id = $wk"); out(['id' => $id]); }
         if ($kind === 'room') { $r = one('SELECT id, campus FROM room_types WHERE id = ?', [$id]); if (!$r) fail('Room type not found.', 404);
@@ -762,6 +769,7 @@ case 'setup_item':
     if ($kind === 'room') {
         $camp = str('campus'); if (!in_array($camp, CAMPUSES, true)) fail('Choose a campus.');
         $name = str('name', 80); $bld = str('building', 80); $cap = max(1, min(12, int_('cap') ?: 1)); $rooms = max(0, min(999, int_('rooms'))); $wk = max(0, (float)($IN['wk'] ?? 0)); $on = !empty($IN['active']) ? 1 : 0;
+        if (!$id) logit('setup', "room type added: $camp " . ($bld ? "$bld · " : '') . ($name ?: 'New room type'));
         if ($id) { if (!one('SELECT id FROM room_types WHERE id = ?', [$id])) fail('Room type not found.', 404); q('UPDATE room_types SET campus = ?, building = ?, name = ?, cap = ?, rooms = ?, price_week = ?, active = ? WHERE id = ?', [$camp, $bld, $name !== '' ? $name : 'Room', $cap, $rooms, $wk, $on, $id]);
             if (array_key_exists('labels', $IN)) q('UPDATE room_types SET labels = ? WHERE id = ?', [mb_substr(trim((string)$IN['labels']), 0, 4000) ?: null, $id]); }
         else { q('INSERT INTO room_types (campus, building, name, cap, rooms, price_week, active, sort) VALUES (?,?,?,?,?,?,?,?)', [$camp, $bld, $name !== '' ? $name : 'New room type', $cap, $rooms, $wk, $on, (int)val('SELECT COALESCE(MAX(sort),0)+1 FROM room_types')]); $id = (int)db()->lastInsertId(); }
@@ -770,8 +778,13 @@ case 'setup_item':
     fail('Unknown item.');
 
 case 'setup_remove':
-    need('super');
+    $m = need('super', 'sales', 'director', 'marketing');
     $id = int_('id');
+    if ($m['role'] !== 'super') {
+        if (str('kind') !== 'room') fail('Your account cannot do this.', 403);
+        $x = one('SELECT campus FROM room_types WHERE id = ?', [$id]); if (!$x) fail('Room type not found.', 404);
+        if ($m['role'] === 'director' && $x['campus'] !== $m['campus']) fail("You set up rooms for {$m['campus']} Campus only.", 403);
+    }
     if (str('kind') === 'course') {
         if (val('SELECT COUNT(*) FROM students WHERE course_id = ?', [$id]) || val('SELECT COUNT(*) FROM quotes WHERE course_id = ?', [$id])) fail('This course is used by students or quotes – switch it Off instead.');
         q('DELETE FROM courses WHERE id = ?', [$id]); logit('setup', "course #$id removed"); out(['msg' => 'Course removed']);
