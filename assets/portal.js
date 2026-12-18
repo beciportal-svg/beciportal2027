@@ -504,7 +504,7 @@ SCREENS.register = async () => {
     <fieldset class="fs"><legend><i>1</i>Student profile</legend><div class="fg">
       <label class="f"><span>Full name (as on passport) <span class="req">*</span></span><input type="text" name="name" required maxlength="160" autocomplete="off"></label>
       <label class="f"><span>Gender <span class="req">*</span></span><select name="gender">${opts([['F', 'Female'], ['M', 'Male']], 'F')}</select></label>
-      <label class="f"><span>Date of birth <span class="req">*</span></span><input type="date" name="dob" required max="${esc(B.today)}"></label>
+      <label class="f"><span>Date of birth <span class="req">*</span></span><input type="date" name="dob" required max="${esc(B.today)}"><small class="agen" id="ageNote" aria-live="polite"></small></label>
       <label class="f"><span>Nationality <span class="req">*</span></span><select name="nationality">${opts((ED && ED.nationality && !NATS.includes(ED.nationality) ? [ED.nationality, ...NATS] : NATS).map(n => [n, n]), ED?.nationality || 'Korea')}</select></label>
       <label class="f"><span>Passport no. <span class="req">*</span></span><input type="text" name="passport" required maxlength="40" autocomplete="off"></label></div></fieldset>
     <fieldset class="fs"><legend><i>2</i>Course &amp; accommodation</legend>
@@ -528,6 +528,7 @@ SCREENS.register = async () => {
     <ul class="chk" id="chk"><li data-k="info">Student information</li><li data-k="pass">Passport details</li><li data-k="course">Course &amp; accommodation</li><li data-k="docs">Required documents</li></ul>
     <h2 style="margin:10px 0 4px">Registration Summary</h2><div id="rsum"></div>
     ${ED && ED.docs.length ? `<h2 style="margin:12px 0 6px">Documents on file</h2><ul class="can">${ED.docs.map(d => `<li>${esc(d.kind)} · ${esc(d.orig_name)}</li>`).join('')}</ul>` : ''}
+    <div class="ageban" id="ageBan" role="alert" hidden></div>
     <button class="b p big" type="button" id="rgo" style="width:100%">${ED ? '💾 Save changes' : ic('register', '') + 'Register student'}</button><p class="note" id="rmsg"></p></aside></div>`);
   REG = null;
   const f = $('#rgf');
@@ -545,16 +546,22 @@ SCREENS.register = async () => {
     catch (e) { free = 0; avl = `<p class="note">${esc(e.message)}</p>`; }
     if (!$('#rsum')) return;
     $('#rsum').innerHTML = `<div class="ln"><span>Student</span><b>${esc(f.name.value.toUpperCase() || '—')}</b></div><div class="ln"><span>Campus</span><b>${camp(v.campus)}</b></div><div class="ln"><span>Course</span><b>${esc(crs?.name || '')}</b></div><div class="ln"><span>Room</span><b>${esc(rname(rm))} · ${esc(f.meal.value)}</b></div>${price}${avl}`;
-    const ok = { info: !!(f.name.value.trim() && f.dob.value), pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
+    const age = ageOn(f.dob.value, v.start), rule = ageRule(v.campus), fits = ageFits(v.campus, f.dob.value, v.start);
+    const an = $('#ageNote'); if (an) { an.className = 'agen' + (f.dob.value ? (fits ? ' good' : ' bad') : '');
+      an.innerHTML = !f.dob.value ? (rule ? `${esc(v.campus)} Campus: ages ${ageText(rule)} only` : '') : fits ? `Age ${age} on the start date${rule ? ` ✓ fits ${esc(v.campus)} (${ageText(rule)})` : ''}`
+        : `⚠️ ${esc(v.campus)} Campus accepts students aged ${ageText(rule)}. This student is ${age} on the start date – please choose ${CAMPUSES_OK(v.campus, f.dob.value, v.start)}.`; }
+    const ab = $('#ageBan'); if (ab) { ab.hidden = fits; if (!fits) ab.innerHTML = `<b>⚠️ This student cannot register at ${esc(v.campus)} Campus</b><span>${esc(v.campus)} accepts ages ${ageText(rule)}. The student is ${age} on ${esc(fd(v.start))}. Choose ${CAMPUSES_OK(v.campus, f.dob.value, v.start)}, or check the birthday.</span>`; }
+    const ok = { info: !!(f.name.value.trim() && f.dob.value) && fits, pass: !!f.passport.value.trim(), course: free > 0 || !!p.hold, docs: ED ? true : !!(f.doc_passport.files.length && f.doc_application.files.length) };
     $$('#chk li').forEach(li => li.classList.toggle('ok', ok[li.dataset.k]));
     const all4 = Object.values(ok).every(Boolean); $('#rstate').textContent = all4 ? 'Ready' : 'Draft'; $('#rstate').className = 'st ' + (all4 ? 'ok' : 'pending');
-    $('#rgo').disabled = free < 1 && !p.hold;
+    $('#rgo').disabled = (free < 1 && !p.hold) || !fits;
   }, 200);
   f.addEventListener('click', e => { const b = e.target.closest('.pick button'); if (!b) return; $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); f.room.innerHTML = roomOpts(b.dataset.v, firstRoom(b.dataset.v)); upd(); });
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
   $('#rgo').addEventListener('click', async () => {
     const miss = $$('[required]', f).find(x => x.type === 'file' ? !x.files.length : !x.value.trim());
     if (miss) { miss.focus(); miss.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'Please fill in every field marked *.'; return; }
+    if (!ageFits(campusV(), f.dob.value, f.start.value)) { f.dob.focus(); f.dob.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#rmsg').textContent = 'The age does not fit this campus.'; return; }
     const fdta = new FormData(f); fdta.set('campus', campusV()); if (ED) fdta.set('edit', ED.edit);
     const b = $('#rgo'); b.disabled = true; b.textContent = 'Sending…'; $('#rmsg').textContent = '';
     try { const r = await api('register', fdta, true); toast(r.edited ? `Saved · ${r.no} · still waiting for BECI` : `Registered · ${r.no} · BECI will review it`); refreshCounts(); navTo('students'); setTimeout(() => studentSheet(r.id), 350); }
@@ -602,6 +609,13 @@ SCREENS.students = async () => {
   load();
 };
 
+/* ---------- age on a date, and the campus age limits (Sparta: 18–39) ---------- */
+const ageOn = (dob, on) => { if (!dob) return null; const a = new Date(dob + 'T00:00'), b = new Date((on || B.today) + 'T00:00'); let y = b.getFullYear() - a.getFullYear(); if (b.getMonth() < a.getMonth() || (b.getMonth() === a.getMonth() && b.getDate() < a.getDate())) y--; return y; };
+const ageRule = c => (B.ageRules || {})[c] || null;
+const ageText = r => r[0] && r[1] ? `${r[0]}–${r[1]}` : r[0] ? `${r[0]} or older` : `up to ${r[1]}`;
+const CAMPUSES_OK = (c, dob, on) => { const L = B.campuses.filter(x => x !== c && ageFits(x, dob, on)); return L.length ? L.map(x => x + ' Campus').join(' or ') : 'another date'; };
+const ageFits = (c, dob, on) => { const r = ageRule(c), a = ageOn(dob, on); return !r || a == null || ((!r[0] || a >= r[0]) && (!r[1] || a <= r[1])); };
+
 /* ---------- paging: "Load more" button that also triggers itself when it comes into view ---------- */
 function moreRow(box, more, left, load) {
   box.querySelector('.morew')?.remove(); if (!more) return;
@@ -618,7 +632,7 @@ async function studentSheet(id) {
   let s;
   try { s = (await api('student', { id })).s; } catch (e) { sheet('Student', `<p class="note">${esc(e.message)}</p>`); return; }
   const staff = ACTS() || ROLE === 'marketing', edu = s.source === 'educare';
-  const kv = [['Reg. no.', s.no || '—'], ['Agency', s.agency], ...(edu ? [] : [['Gender', s.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fd(s.dob)], ['Nationality', s.nationality], ['Passport no.', s.passport],
+  const kv = [['Reg. no.', s.no || '—'], ['Agency', s.agency], ...(edu ? [] : [['Gender', s.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', s.dob ? `${fd(s.dob)} · age ${ageOn(s.dob)}` : '—'], ['Nationality', s.nationality], ['Passport no.', s.passport],
     ['Campus', s.campus + ' Campus'], ['Course', s.course], ['Room', `${s.room} · ${s.meal}`], ['Period', `${fd(s.start_date)} – ${fd(s.end_date)} (${s.weeks} wks)`], ['Emergency contact', [s.emer_name, s.emer_contact].filter(Boolean).join(' · ') || '—'], ['Registered', fd(s.created_at)]])];
   const body = `<div class="acts" style="justify-content:space-between"><div><h2 style="margin:0;font-size:22px">${esc(s.name)}</h2>${edu ? '<p class="note">Added from EduCare</p>' : ''}</div>${pill(s.status)}</div>
     ${s.status === 'rejected' && s.reason ? `<div class="why"><b>Reason:</b> ${esc(s.reason)}</div>` : ''}
@@ -850,7 +864,11 @@ SCREENS.setup = async () => {
   /* ---- Fees & payment ---- */
   function fees() {
     $('#spane').innerHTML = `<section class="card"><div class="fg"><label class="f">Registration fee (USD, once per student)<label class="usd">$<input type="number" id="fee" min="0" value="${d.fee}"></label></label>
-      ${PM ? '' : `<label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label>`}</div></section>`;
+      ${PM ? '' : `<label class="f">Bank details printed on every invoice<textarea id="bank" rows="6">${esc(d.bank)}</textarea></label>`}</div></section>
+      ${PM ? '' : `<section class="card" style="margin-top:18px"><h2 style="margin:0 0 4px">Age limit per campus</h2><p class="note" style="margin:0 0 12px">Counted on the course start date. Leave both empty for no limit. Registration is blocked when the age does not fit.</p>
+        <div class="agegrid">${B.campuses.map(c => { const r = (d.ages || {})[c] || ['', '']; return `<div class="agec" data-c="${c}"><b>${camp(c)}</b><label class="f">From age<input type="number" min="0" max="99" data-a="0" value="${r[0] || ''}" placeholder="none"></label><label class="f">To age<input type="number" min="0" max="99" data-a="1" value="${r[1] || ''}" placeholder="none"></label></div>`; }).join('')}</div></section>`}`;
+    $$('.agec input').forEach(i => i.oninput = () => { const v = {}; $$('.agec').forEach(c => { const a = +$('[data-a="0"]', c).value || 0, b2 = +$('[data-a="1"]', c).value || 0; if (a || b2) v[c.dataset.c] = [a, b2]; });
+      d.ages = v; saveLater('ages', async () => { await api('setup_setting', { k: 'age_rules', v }); B.ageRules = v; }); });
     $('#fee').oninput = () => { d.fee = $('#fee').value; saveLater('fee', () => api('setup_setting', { k: 'reg_fee', v: d.fee })); };
     if ($('#bank')) $('#bank').oninput = () => { d.bank = $('#bank').value; saveLater('bank', () => api('setup_setting', { k: 'bank', v: d.bank })); };
   }
@@ -1244,7 +1262,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '2026-12-17d';
+const WN_VER = '2026-12-18a';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1303,6 +1321,7 @@ const TUTS = () => [
     ['Help', 'Tap Mabi at the bottom right, or email ' + esc(B.support || 'BECI') + '.']] },
 ].filter(x => x.ok);
 const NEWS = () => [
+  { d: '2026-12-18', t: 'Sparta Campus: ages 18–39', p: 'The registration form shows the student\'s age from the birthday and blocks Sparta when the age (on the start date) is under 18 or over 39.', ok: has('register') || has('approvals') },
   { d: '2026-12-17', t: 'Logs', p: 'See everything that happens: who, what, when, IP address and device – with search, filters and CSV download. Only you can see it.', ok: ROLE === 'super' },
   { d: '2026-12-17', t: 'Remember me and automatic sign-out', p: 'Tick Remember me to stay signed in for 30 days on your own device. Without it you are signed out after 30 minutes without activity (with a warning first). My profile → Security can sign out your other devices.', ok: true },
   { d: '2026-12-17', t: 'My profile', p: 'Photo, name, email, username, password and security – all on one page. Tap your photo at the top right.', ok: true },

@@ -78,6 +78,23 @@ function boot_web(): void {
     }
     if (empty($_SESSION['uid'])) remember_login();
 }
+/* ---------- age limits per campus (Sparta: 18–39). The age counts on the course start date. ---------- */
+function age_rules(): array {
+    $r = json_decode((string)setting('age_rules', ''), true);
+    if (!is_array($r)) $r = ['Sparta' => [18, 39]];
+    $out = [];
+    foreach (CAMPUSES as $c) if (isset($r[$c]) && is_array($r[$c])) { $lo = (int)($r[$c][0] ?? 0); $hi = (int)($r[$c][1] ?? 0); if ($lo || $hi) $out[$c] = [$lo, $hi]; }
+    return $out;
+}
+function age_on(string $dob, string $on): int { $a = new DateTime($dob); $b = new DateTime($on); return (int)$a->diff($b)->y; }
+function age_check(string $campus, string $dob, string $start): ?string {
+    $r = age_rules()[$campus] ?? null; if (!$r || !valid_date($dob)) return null;
+    $age = age_on($dob, valid_date($start) ? $start : today());
+    [$lo, $hi] = $r;
+    if (($lo && $age < $lo) || ($hi && $age > $hi))
+        return "$campus Campus accepts students aged " . ($lo && $hi ? "{$lo}–{$hi}" : ($lo ? "{$lo} or older" : "up to {$hi}")) . ". This student is $age on the start date. Please choose another campus.";
+    return null;
+}
 /* ---------- indexes: let the database find rows without reading whole tables ---------- */
 const INDEXES = [
     ['students', 'st_agency', 'agency_id, status'], ['students', 'st_rooms', 'campus, room_type_id, status, start_date, end_date'],

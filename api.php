@@ -46,7 +46,7 @@ function photo_path(int $id): string { return UPLOADS . '/avatars/u' . $id . '.j
 function boot_data(array $m): array {
     return [
         'me' => ['id' => (int)$m['id'], 'name' => $m['name'], 'username' => $m['username'] ?? $m['email'], 'email' => $m['email'], 'role' => $m['role'], 'roleName' => ROLES[$m['role']], 'campus' => my_campus($m), 'pages' => my_pages($m), 'remember' => !empty($_SESSION['rm']), 'idle' => IDLE_MIN, 'photo' => photo_url($m), 'since' => substr((string)$m['created_at'], 0, 10), 'mcampus' => (string)($m['campus'] ?? ''), 'mcountry' => (string)($m['country'] ?? ''), 'countries' => $m['role'] === 'sales' && !empty($m['country']) ? array_map('trim', explode(',', $m['country'])) : [], 'agency' => $m['agency_name'], 'mustChange' => (bool)$m['must_change']],
-        'campuses' => CAMPUSES,
+        'campuses' => CAMPUSES, 'ageRules' => (object)age_rules(),
         'courses' => all('SELECT id, name, price_week AS wk FROM courses WHERE active = 1 ORDER BY sort, id'),
         'rooms' => all('SELECT id, campus, building, name, cap, price_week AS wk FROM room_types WHERE active = 1 ORDER BY sort, id'),
         'fee' => (float)setting('reg_fee', '100'),
@@ -321,6 +321,8 @@ case 'register':
     if (!in_array($f['campus'], CAMPUSES, true) || !valid_date($f['start']) || !one('SELECT id FROM courses WHERE id = ? AND active = 1', [$f['course']]) || !one('SELECT id FROM room_types WHERE id = ? AND campus = ? AND active = 1', [$f['room'], $f['campus']])) fail('Please choose a room type of this campus.');
     if (my_campus($m) && $f['campus'] !== my_campus($m)) fail('You can register students for ' . my_campus($m) . ' Campus only.');
     if ($f['start'] < today() && !($old && $old['start_date'] === $f['start'])) fail('The start date is in the past.');
+    if ($f['dob'] > today()) fail('The date of birth cannot be in the future.');
+    if ($ageErr = age_check($f['campus'], $f['dob'], $f['start'])) fail($ageErr);
     /* registering from a hold: that hold's bed is used for this student */
     $hold = null;
     if (!$eid && ($hid = int_('hold')) && in_array($m['role'], ['super', 'sales', 'president', 'vp', 'director'], true)) {
@@ -585,7 +587,7 @@ case 'setup':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing');
     if ($m['role'] !== 'super') out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'), 'fee' => (float)setting('reg_fee', '100'), 'bank' => '', 'educare' => null]);
     out(['courses' => all('SELECT * FROM courses ORDER BY sort, id'), 'rooms' => all('SELECT * FROM room_types ORDER BY sort, id'),
-         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''), 'demo' => demo_on(),
+         'fee' => (float)setting('reg_fee', '100'), 'bank' => (string)setting('bank', ''), 'demo' => demo_on(), 'ages' => (object)age_rules(),
          'educare' => ['url' => (string)setting('educare_url', ''), 'hasKey' => trim((string)setting('educare_key', '')) !== '', 'on' => educare_on(), 'synced' => setting('educare_synced', '')]]);
 
 /* Admin Setup saves one thing at a time (automatic saving in the app) */
@@ -632,6 +634,9 @@ case 'setup_setting':
     if ($m['role'] !== 'super' && $k !== 'reg_fee') fail('Your account cannot do this.', 403);
     if ($k === 'reg_fee') setting_set('reg_fee', max(0, (float)($IN['v'] ?? 0)));
     elseif ($k === 'bank') setting_set('bank', mb_substr((string)($IN['v'] ?? ''), 0, 1000));
+    elseif ($k === 'age_rules') { $v = []; foreach (CAMPUSES as $c) { $x = $IN['v'][$c] ?? null; if (!is_array($x)) continue; $lo = max(0, min(99, (int)($x[0] ?? 0))); $hi = max(0, min(99, (int)($x[1] ?? 0)));
+        if ($lo && $hi && $lo > $hi) fail("$c: the lowest age is higher than the highest age."); if ($lo || $hi) $v[$c] = [$lo, $hi]; }
+        setting_set('age_rules', json_encode($v)); logit('setup', 'age limits: ' . ($v ? implode(', ', array_map(fn($c, $r) => "$c {$r[0]}–{$r[1]}", array_keys($v), $v)) : 'none')); }
     else fail('Unknown setting.');
     out([]);
 
