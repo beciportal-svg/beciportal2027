@@ -11,7 +11,10 @@ header('Cache-Control: no-store');
 function out(array $d): void { header('Content-Type: application/json; charset=utf-8'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE); exit; }
 function fail(string $m, int $code = 400): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'err' => $m], JSON_UNESCAPED_UNICODE); exit; }
 /* need() with no roles = BECI staff and agents only. Students only reach the actions that name 'student'. */
-function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'president', 'vp', 'sales', 'director', 'marketing', 'agent']; if (!in_array($m['role'], $roles, true)) fail('Your account cannot do this.', 403); return $m; }
+function need(string ...$roles): array { $m = me(); if (!$m) fail('Please sign in again.', 401); if (!$roles) $roles = ['super', 'president', 'vp', 'sales', 'director', 'marketing', 'agent'];
+    /* the co-developer reads like the Super Admin (writing is stopped before the switch below) */
+    $obs = $m['role'] === 'observer'; if (!in_array($obs ? 'super' : $m['role'], $roles, true)) fail('Your account cannot do this.', 403);
+    if ($obs) { $m['role'] = 'super'; $m['observer'] = true; } return $m; }
 function str($k, int $max = 160): string { global $IN; return mb_substr(trim((string)($IN[$k] ?? '')), 0, $max); }
 function int_($k): int { global $IN; return (int)($IN[$k] ?? 0); }
 
@@ -68,6 +71,16 @@ const ACTION_PAGES = [
     'educare_save' => ['setup'], 'educare_sync' => ['setup', 'agencies'], 'educare_test' => ['setup'],
     'logs' => ['logs'], 'logs_csv' => ['logs'], 'users' => ['users'], 'user_add' => ['users'], 'user_reset' => ['users'], 'user_toggle' => ['users'], 'user_delete' => ['users'], 'user_country' => ['users'], 'user_pages' => ['users'], 'role_pages' => ['users'], 'activity' => ['users'],
 ];
+/* Co-developer (view only): sees what the Super Admin sees – Logs and Users & Roles too – and changes nothing.
+   Only these actions work for that account; everything else is refused here, on the server. */
+const VIEW_ACTIONS = ['login', 'logout', 'ping', 'sessions', 'sessions_end', 'me', 'username_change', 'profile_save', 'pw_change', 'photo_set', 'photo_del', 'avatar',
+    'home', 'calendar', 'quote_calc', 'quotes', 'rooms', 'board', 'board_csv', 'holds', 'students', 'student', 'doc', 'invoices', 'agencies', 'csv_template',
+    'setup', 'mabi', 'mabi_cfg', 'users', 'logs', 'logs_csv', 'activity'];
+if (($mo = me()) && $mo['role'] === 'observer') {
+    $own = !in_array($a, ['photo_set', 'photo_del'], true) || in_array((int)($_POST['id'] ?? $IN['id'] ?? 0), [0, (int)$mo['id']], true);
+    if (!in_array($a, VIEW_ACTIONS, true) || !$own || ($a === 'mabi_cfg' && str('do') !== '') || ($a === 'rooms_sheet'))
+        fail('This is a view-only account (co-developer): you can look at everything, but not change it.', 403);
+}
 if (isset(ACTION_PAGES[$a]) && ($mm = me()) && $mm['role'] !== 'student' && !array_intersect(ACTION_PAGES[$a], my_pages($mm))) fail('This page is switched off for your account. Ask the Super Admin.', 403);
 
 switch ($a) {
@@ -142,6 +155,7 @@ case 'signup':
 
 case 'me':
     $m = need('super', 'sales', 'president', 'vp', 'director', 'marketing', 'agent', 'student');
+    if (!empty($m['observer'])) { $m['role'] = 'observer'; }   // the screen shows the co-developer as view only
     out(boot_data($m));
 
 case 'username_change':

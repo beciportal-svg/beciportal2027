@@ -10,7 +10,9 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const view = $('#view');
 
 /* ---------- talking to the server ---------- */
+const VIEW_OK = ['login', 'logout', 'ping', 'sessions', 'sessions_end', 'me', 'username_change', 'profile_save', 'pw_change', 'photo_set', 'photo_del', 'home', 'calendar', 'quote_calc', 'quotes', 'rooms', 'board', 'board_csv', 'holds', 'students', 'student', 'doc', 'invoices', 'agencies', 'csv_template', 'setup', 'mabi', 'mabi_cfg', 'users', 'logs', 'logs_csv', 'activity'];
 async function api(a, body, form) {
+  if (ME && ME.viewOnly && (!VIEW_OK.includes(a) || (a === 'mabi_cfg' && body && body.do))) throw new Error('View only: this co-developer account can look at everything but not change it.');
   let r, d;
   try {
     r = await fetch('api.php?a=' + a, { method: 'POST', credentials: 'same-origin',
@@ -137,6 +139,7 @@ const navQ = () => NAVV.split('?')[1];
 async function start() {
   try { B = await api('me'); } catch (e) { view.innerHTML = `<div class="card"><h2>Could not load beciportal</h2><p class="note">${esc(e.message)}</p><button class="b p" onclick="location.reload()">Try again</button></div>`; return; }
   ME = B.me; ROLE = ME.role;
+  if (ROLE === 'observer') { ROLE = 'super'; ME.viewOnly = true; document.body.classList.add('viewonly'); $('.top .sp').insertAdjacentHTML('afterend', '<span class="vonly" title="Co-developer: you can look at everything, but not change it">👁 View only</span>'); }
   if (window.I18N && I18N.fromCountry(ME.langCountry)) return;   /* reloads into the account's language */
   if (ROLE !== 'student' && Array.isArray(ME.pages)) { const ok = k => k === 'home' || ME.pages.includes(k); MENU[ROLE] = MENU[ROLE].filter(ok); TABS[ROLE] = (TABS[ROLE] || []).filter(ok); }
   if (ROLE !== 'student' && !MENU[ROLE].includes('guide')) MENU[ROLE].push('guide');
@@ -1158,7 +1161,7 @@ SCREENS.setup = async () => {
 /* ---------- Users & roles (Super Admin) ---------- */
 SCREENS.users = async () => {
   const d = await api('users');
-  const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : r === 'president' || r === 'vp' ? 'exec' : 'pending'}">${esc({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
+  const role = (r, c) => `<span class="st ${r === 'agent' ? 'enrolled' : r === 'super' ? 'confirmed' : r === 'student' ? 'off' : r === 'director' ? 'hold' : r === 'marketing' ? 'enrolled' : r === 'president' || r === 'vp' ? 'exec' : r === 'observer' ? 'off' : 'pending'}">${esc({ super: 'Super Admin', president: 'President', vp: 'Vice President', sales: 'Sales manager', marketing: 'Marketing Manager', director: 'Campus Director', agent: 'Agent', student: 'Student', observer: 'Co-developer (view only)' }[r])}${c ? ' · ' + esc(c) : ''}</span>`;
   paint(head('Users & Roles', 'Accounts and what each one can open.', `<button class="b p" type="button" id="addU">${ic('plus', '')}Add account</button>`) + `
   <details class="card rolesbox racc"><summary><span class="gti">${ic('users', '')}</span><span><b>Role access</b><small>Which pages each kind of account can open · tap to change</small></span><i aria-hidden="true">›</i></summary><p class="note" style="margin:12px 18px 0">Switch a page on or off for <b>every account of a role</b>. One account can still be limited with Manage ⋯ › Access.</p>
     <div class="raccg">${Object.keys(d.roleCan).map(r => `<div class="racr" data-role="${r}"><div class="racrh">${role(r)}<button type="button" class="lnk" data-rreset="${r}">Default</button></div>
@@ -1190,7 +1193,7 @@ SCREENS.users = async () => {
   $('#addU').onclick = () => {
     const el = sheet('Add account', `<form id="uf" class="fg"><label class="f">Name<input type="text" name="name" required></label><label class="f">Username (sign-in)<input type="text" name="username" required maxlength="40" autocapitalize="none" spellcheck="false" placeholder="e.g. mina.sales"></label>
       <label class="f"><span>Email <small>(optional)</small></span><input type="email" name="email"></label>
-      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['president', 'President (BECI)'], ['vp', 'Vice President (BECI)'], ['director', 'Campus Director (BECI)'], ['marketing', 'Marketing Manager (BECI)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['student', 'Student']], 'agent')}</select></label>
+      <label class="f">Role<select name="role">${opts([['agent', 'Agent (partner agency)'], ['president', 'President (BECI)'], ['vp', 'Vice President (BECI)'], ['director', 'Campus Director (BECI)'], ['marketing', 'Marketing Manager (BECI)'], ['sales', 'Sales manager (BECI)'], ['super', 'Super Admin (BECI)'], ['observer', 'Co-developer – sees everything, changes nothing'], ['student', 'Student']], 'agent')}</select></label>
       <label class="f" id="ctW" hidden><span>Countries <small>(optional, e.g. Korea, Japan)</small></span><input type="text" name="country" list="ctryL" placeholder="All countries" autocomplete="off"></label>
       <datalist id="ctryL">${(d.countries || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <label class="f" id="caW" hidden>Campus<select name="campus">${opts([['', 'Choose the campus…'], ...B.campuses.map(c => [c, c + ' Campus'])], '')}</select></label>

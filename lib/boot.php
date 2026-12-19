@@ -7,7 +7,7 @@ define('APP', 'beciportal');
 define('ROOT', dirname(__DIR__));
 define('UPLOADS', ROOT . '/uploads');
 const CAMPUSES = ['EOP', 'City', 'Sparta'];
-const ROLES = ['super' => 'Super Admin', 'president' => 'President', 'vp' => 'Vice President', 'sales' => 'Sales manager', 'director' => 'Campus Director', 'marketing' => 'Marketing Manager', 'agent' => 'Agent', 'student' => 'Student'];
+const ROLES = ['super' => 'Super Admin', 'president' => 'President', 'vp' => 'Vice President', 'sales' => 'Sales manager', 'director' => 'Campus Director', 'marketing' => 'Marketing Manager', 'agent' => 'Agent', 'student' => 'Student', 'observer' => 'Co-developer (view only)'];
 
 /* ---------- settings (config.php is made once by install.php and is never put in GitHub) ---------- */
 function cfg(?string $k = null) {
@@ -328,6 +328,8 @@ const ROLE_PAGES = [
     'marketing' => ['approvals', 'students', 'agencies', 'rooms', 'quote', 'invoices', 'setup'],
     'agent' => ['quote', 'rooms', 'register', 'students', 'invoices'],
     'student' => [],
+    /* co-developer: sees every page the Super Admin sees, changes nothing */
+    'observer' => ['approvals', 'students', 'invoices', 'agencies', 'rooms', 'quote', 'register', 'setup', 'users', 'logs'],
 ];
 /* pages a role CAN be given (Users & Roles › Role access switches them on or off for the whole role) */
 const ROLE_CAN = [
@@ -346,8 +348,9 @@ function role_pages(string $role): array {
 }
 function my_pages(?array $m = null): array {
     $m = $m ?? me(); if (!$m) return [];
-    $all = $m['role'] === 'super' || $m['role'] === 'student' ? (ROLE_PAGES[$m['role']] ?? []) : role_pages($m['role']);
-    if ($m['role'] === 'super' || $m['role'] === 'student' || ($m['pages'] ?? null) === null || $m['pages'] === '') return $all;
+    $fixed = in_array($m['role'], ['super', 'student', 'observer'], true);
+    $all = $fixed ? (ROLE_PAGES[$m['role']] ?? []) : role_pages($m['role']);
+    if ($fixed || ($m['pages'] ?? null) === null || $m['pages'] === '') return $all;
     return array_values(array_intersect($all, explode(',', (string)$m['pages'])));
 }
 /* v5: Sales managers look after one or more countries (e.g. "Korea, Japan") */
