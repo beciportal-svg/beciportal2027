@@ -698,7 +698,9 @@ SCREENS.students = async () => {
 };
 
 /* ---------- Comprehensive view: every room of a campus, week by week, with the students in it ---------- */
-let BD = { campus: 'EOP', from: '', weeks: 12, q: '', type: 0 };
+/* zoom: 3 months, 6 months (default) or a year of weeks; swipe sideways for the rest */
+const BD_Z = { 13: '3 months', 26: '6 months', 52: '1 year' };
+let BD = { campus: 'EOP', from: '', weeks: (() => { try { const v = +localStorage.getItem('bp_bdz'); return BD_Z[v] ? v : 26; } catch (e) { return 26; } })(), q: '', type: 0 };
 const NATC = { korea: 'KR', korean: 'KR', 'south korea': 'KR', japan: 'JP', japanese: 'JP', china: 'CN', chinese: 'CN', taiwan: 'TW', taiwanese: 'TW', vietnam: 'VN', vietnamese: 'VN', 'viet nam': 'VN', thailand: 'TH', thai: 'TH',
   mongolia: 'MN', mongolian: 'MN', 'saudi arabia': 'SA', saudi: 'SA', 'saudi arabian': 'SA', russia: 'RU', russian: 'RU', brazil: 'BR', brazilian: 'BR', 'türkiye': 'TR', turkey: 'TR', turkish: 'TR', indonesia: 'ID', indonesian: 'ID',
   malaysia: 'MY', malaysian: 'MY', kazakhstan: 'KZ', kazakh: 'KZ', uzbekistan: 'UZ', uzbek: 'UZ', uae: 'AE', emirati: 'AE', 'united arab emirates': 'AE', kuwait: 'KW', kuwaiti: 'KW', oman: 'OM', omani: 'OM', qatar: 'QA', qatari: 'QA',
@@ -718,7 +720,8 @@ SCREENS.board = async () => {
   if (ME.campus && ROLE === 'director' && !BD.set) BD.campus = ME.campus;
   paint(head('Comprehensive view', 'Who sleeps in which room, week by week.', `<button class="b" type="button" id="bdMore" aria-label="More">⋯ More</button>`) + `
   <div class="tool bdtool"><div class="seg" id="bdCamp">${B.campuses.map(c => `<button type="button" data-v="${c}" aria-pressed="${BD.campus === c}"><i class="cdot" style="--cc:var(--${c.toLowerCase()})"></i>${c}</button>`).join('')}</div>
-    <div class="bdnav"><button class="b" type="button" data-sh="-4" aria-label="Earlier weeks">‹</button><button class="b bdrng" type="button" data-sh="0" title="Back to this week" id="bdRng">This week</button><button class="b" type="button" data-sh="4" aria-label="Later weeks">›</button></div>
+    <div class="seg bdzoom" id="bdZoom" role="group" aria-label="How much time to show">${Object.entries(BD_Z).map(([w, t]) => `<button type="button" data-v="${w}" aria-pressed="${BD.weeks === +w}">${t}</button>`).join('')}</div>
+    <div class="bdnav"><button class="b" type="button" data-sh="-1" aria-label="Earlier weeks">‹</button><button class="b bdrng" type="button" data-sh="0" title="Back to this week" id="bdRng">This week</button><button class="b" type="button" data-sh="1" aria-label="Later weeks">›</button></div>
     <select id="bdTypes" aria-label="Room type"><option value="">All room types</option></select>
     <label class="search">${ic('search', '')}<input type="search" id="bdQ" placeholder="Find a student" value="${esc(BD.q)}"></label></div>
   <div class="bdleg"><span><i class="lg ok"></i>Confirmed</span><span><i class="lg pend"></i>Waiting</span><span><i class="lg gm"></i>Male room</span><span><i class="lg gf"></i>Female room</span><b id="bdSum"></b></div>
@@ -744,7 +747,8 @@ SCREENS.board = async () => {
     const sections = shown.map(t => `<div class="bdty"><div class="bdn"><span class="bdtn"><b>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)}</b><small>${t.rooms.length} × ${t.cap} bed${t.cap === 1 ? '' : 's'}${t.held ? ` · ${t.held} on hold` : ''}${t.rooms.length && !named.has(t.id) ? ' · <em class="nonum">no room numbers</em>' : ''}</small>${D.can_edit ? `<button type="button" class="bdedit" data-lab="${t.id}" title="Change the name, beds and rooms of ${esc(t.name)}">Edit rooms</button>` : ''}</span></div><div class="bdtl"></div></div>`
       + t.rooms.map(r => roomRow(t, r)).join('') + (t.loose.length ? roomRow(t, { stays: t.loose }, true) : '')).join('');
     $('#bdTypes').innerHTML = `<option value="">All room types (${D.types.length})</option>` + D.types.map(t => `<option value="${t.id}"${BD.type === t.id ? ' selected' : ''}>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)} (${t.rooms.length})</option>`).join(''); $('#bdTypes').hidden = D.types.length < 2;
-    out.innerHTML = D.types.length ? `<div class="bdsc"><div class="bd" style="--n:${N}">
+    const nwPx = innerWidth <= 700 ? 70 : 96, avail = Math.max(300, (out.clientWidth || innerWidth - 40) - nwPx), cw = Math.max(N > 30 ? (innerWidth <= 700 ? 22 : 18) : N > 13 ? (innerWidth <= 700 ? 36 : 34) : (innerWidth <= 700 ? 44 : 48), Math.floor(avail / Math.min(N, innerWidth <= 700 ? (N > 30 ? 14 : N > 13 ? 9 : 6) : N)));
+    out.innerHTML = D.types.length ? `<div class="bdsc"><div class="bd${cw < 44 ? ' bdc' : ''}${cw < 30 ? ' bdy' : ''}" style="--n:${N};--cw:${cw}px">
       <div class="bdh"><div class="bdn">Room</div><div class="bdw">${D.weeks.map((w, i) => { const d = new Date(w.a + 'T00:00'), newM = !i || w.a.slice(5, 7) !== D.weeks[i - 1].a.slice(5, 7);
         return `<div class="${i === tw ? 'now' : ''}${newM ? ' nm' : ''}" title="${esc(fd(w.a) + ' – ' + fd(w.z))}"><small>${newM ? d.toLocaleDateString('en-US', { month: 'short' }) : '&nbsp;'}</small><b>${d.getDate()}<i class="bdz">–${new Date(plusDays(w.a, 5) + 'T00:00').getDate()}</i></b></div>`; }).join('')}</div></div>
       ${sections}${tw >= 0 ? `<i class="bdnow" style="--i:${tw}"></i>` : ''}</div></div>` : `<p class="empty">No room types at this campus yet.${D.can_edit ? ' Tap ⋯ More › New room type.' : ''}</p>`;
@@ -761,7 +765,6 @@ SCREENS.board = async () => {
   $('#bdMore').onclick = () => {
     const el = sheet('More', `<div class="mlist">
       <button type="button" data-m="csv"><span>⤓</span><b>Download for Excel</b><small>${esc(BD.campus)} Campus, the weeks on screen</small></button>
-      <div class="mrow"><span>🗓</span><b>Weeks on screen</b><div class="seg" id="mW">${[8, 12, 16, 26].map(w => `<button type="button" data-v="${w}" aria-pressed="${BD.weeks === w}">${w}</button>`).join('')}</div></div>
       ${D && D.can_edit ? `<button type="button" data-m="new"><span>＋</span><b>New room type</b><small>At ${esc(BD.campus)} Campus</small></button>` : ''}
       ${D && D.is_super ? `<button type="button" data-m="sheet"><span>📋</span><b>Room list from the room sheet</b><small>Real rooms, types and ♂ / ♀ floors (2026)</small></button>` : ''}
       <button type="button" data-m="back"><span>‹</span><b>Back to Room Check</b><small>Open beds and holds</small></button></div>`);
@@ -771,7 +774,10 @@ SCREENS.board = async () => {
       setTimeout(() => ({ csv, new: () => typeSheet(null), sheet: sheetRooms, back: () => navTo('rooms') })[m](), 250); });
   };
   $('#bdCamp').onclick = e => { const b = e.target.closest('button'); if (!b) return; BD.campus = b.dataset.v; BD.set = 1; $$('#bdCamp button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#bdCard').className = 'card bdcard cz-' + BD.campus; out.innerHTML = '<div class="sk"></div>'; load(); };
-  $$('[data-sh]').forEach(b => b.onclick = () => { const k = +b.dataset.sh; BD.from = k ? plusDays(BD.from, k * 7) : B.today; load(); });
+  $$('[data-sh]').forEach(b => b.onclick = () => { const k = +b.dataset.sh; BD.from = k ? plusDays(BD.from, k * Math.round(BD.weeks / 3) * 7) : B.today; load(); });
+  BD.redraw = () => { if (D && $('#bdOut') && cur === 'board') draw(); };
+  if (!BD.rz) { BD.rz = 1; let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => BD.redraw && BD.redraw(), 200); }); }
+  $('#bdZoom').onclick = e => { const b = e.target.closest('button'); if (!b) return; BD.weeks = +b.dataset.v; try { localStorage.setItem('bp_bdz', BD.weeks); } catch (x) {} $$('#bdZoom button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); };
   $('#bdTypes').onchange = e => { if (!D) return; BD.type = +e.target.value || 0; draw(); $('#bdOut .bdsc')?.scrollTo({ top: 0 }); };
   $('#bdQ').addEventListener('input', debounce(() => { BD.q = $('#bdQ').value; if (D) draw(); }, 200));
   out.addEventListener('click', e => { const lb = e.target.closest('[data-lab]'); if (lb && D) { typeSheet(D.types.find(t => t.id === +lb.dataset.lab)); return; }

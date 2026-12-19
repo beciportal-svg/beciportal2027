@@ -1416,3 +1416,16 @@ html.lt .mtn{opacity:.55}
 /* co-developer (view only) */
 .vonly{flex:none;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 11px;border-radius:99px;background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber);font-size:12.5px;font-weight:800;white-space:nowrap}
 @media (max-width:480px){.vonly{padding:0 8px;font-size:11.5px}}
+/* comprehensive view zoom (3 months · 6 months · 1 year) */
+.bdzoom button{white-space:nowrap}
+.bd.bdc .bdz{display:none}
+.bd.bdc .bdw>div{padding:6px 0}
+.bd.bdc .bb .bbd{display:none!important}
+.bd.bdy .bdw b{font-size:10.5px;font-weight:600;color:var(--soft)}
+.bd.bdy .bdw .nm b{color:var(--ink)}
+.bd.bdy .bdw small{font-size:9.5px;overflow:visible;white-space:nowrap;text-align:left;padding-left:3px}
+.bd.bdy .bdw>div{text-align:left}
+.bd.bdy .bb{padding:0 5px}.bd.bdy .bb span{display:none}.bd.bdy .bb b{font-size:11px}
+.bd.bdy .bb .bbr{font-size:10px;padding:1px 5px}
+@media (max-width:700px){.bdtool .bdzoom{order:5;width:100%}.bdtool .bdzoom button{flex:1}}
+@media (max-width:700px){.bdtool #bdZoom{grid-column:1/-1;display:flex}}

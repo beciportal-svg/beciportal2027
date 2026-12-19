@@ -295,7 +295,7 @@ case 'board_csv':
     $campus = str('campus'); if (!in_array($campus, CAMPUSES, true)) $campus = 'EOP';
     $from = str('from'); if (!valid_date($from)) $from = today();
     $from = date('Y-m-d', strtotime($from . ' -' . ((int)date('N', strtotime($from)) - 1) . ' days'));   // the Monday of that week
-    $nw = max(4, min(26, int_('weeks') ?: 12));
+    $nw = max(4, min(53, int_('weeks') ?: 26));
     $to = date('Y-m-d', strtotime("$from +" . ($nw * 7 - 1) . ' days'));
     $types = all('SELECT * FROM room_types WHERE campus = ? AND active = 1 ORDER BY building, sort, id', [$campus]);
     /* everyone who is in a room these weeks, plus anyone whose stay touches theirs (for fair placing) */
