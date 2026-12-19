@@ -213,7 +213,7 @@ function me(): ?array {
     if ($m !== false) return $m;
     $m = null;
     if (empty($_SESSION['uid'])) return null;
-    $u = one('SELECT u.*, a.name AS agency_name, a.status AS agency_status FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.id = ?', [$_SESSION['uid']]);
+    $u = one('SELECT u.*, a.name AS agency_name, a.status AS agency_status, a.country AS agency_country FROM users u LEFT JOIN agencies a ON a.id = u.agency_id WHERE u.id = ?', [$_SESSION['uid']]);
     if (!$u || !(int)$u['active'] || (int)$u['v'] !== (int)($_SESSION['uv'] ?? 0)) return null;
     if ($u['role'] === 'agent' && $u['agency_status'] !== 'approved') return null;
     return $m = $u;

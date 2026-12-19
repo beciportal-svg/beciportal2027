@@ -8,7 +8,7 @@ $m = me();
 $v = fn($f) => @filemtime(__DIR__ . '/assets/' . $f);
 $lv = max(array_map('filemtime', glob(__DIR__ . '/assets/lang/*.json') ?: [__FILE__]));
 /* language picker (filled by assets/i18n.js) */
-$LSEL = '<label class="lsel" translate="no"><span aria-hidden="true">🌐</span><select class="lsel-s" aria-label="Language"></select></label>';
+$LBTN = '<div class="lw" translate="no"><button type="button" class="lbtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Language"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.1 2.2 3 4.6 3 7.2s-.9 5-3 7.2c-2.1-2.2-3-4.6-3-7.2s.9-5 3-7.2z"/></svg><b class="lcode"></b></button><div class="lpop" role="listbox" hidden></div></div>';
 $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 ?><!DOCTYPE html>
 <html lang="en">
@@ -32,9 +32,9 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
 <body>
 <?php if (!$m): ?>
 <main class="ax">
+  <div class="ax-lang"><?= $LBTN ?></div>
   <div class="ax-bg" aria-hidden="true"><img src="assets/signin-bg.webp" alt=""></div>
   <div class="ax-card" id="axc">
-    <div class="ax-lang"><?= $LSEL ?></div>
     <div class="ax-mabi" aria-hidden="true"><?= $MABI ?></div>
     <section id="inBox">
       <h1>BECI Integrated System <span class="beta">Beta</span></h1>
@@ -115,6 +115,7 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
     <button type="button" class="ib hamb" id="hamb" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
     <a class="ttl" href="#home"><span class="ttlb">BECI</span>Integrated System</a><span class="beta" title="Early version for testing">Beta</span>
     <span class="sp"></span>
+ <?= $LBTN ?>
     <div class="thm" id="thm" role="group" aria-label="Light or dark mode"></div>
     <div class="bellw"><button type="button" class="ib" id="bellBtn" aria-label="To-do and alerts" aria-expanded="false" aria-controls="bellP"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a4.8 4.8 0 0 0-4.8 4.8v3L3.8 13.5h12.4L14.8 10.6v-3A4.8 4.8 0 0 0 10 2.8z"/><path d="M8 16a2.1 2.1 0 0 0 4 0"/></svg><i class="bdot" id="bellDot" hidden></i></button>
       <div class="bellp" id="bellP" hidden><div class="bellh"><b>To-do &amp; alerts</b><a href="#home" class="lnk">Dashboard ›</a></div><div id="bellL"></div></div></div>
@@ -124,7 +125,6 @@ $MABI = @file_get_contents(__DIR__ . '/lib/mabi.html') ?: '';
         <div class="acch"><button type="button" class="avbtn" data-go="profile" aria-label="My profile"><span class="av avbig" id="accAv2">?</span><i aria-hidden="true">📷</i></button><div><b id="accName"></b><small id="accRole"></small></div></div>
         <button role="menuitem" type="button" data-go="profile"><span aria-hidden="true">👤</span>My profile</button>
         <button role="menuitem" type="button" data-go="help"><span aria-hidden="true">🔑</span>What can my account do?</button>
-        <div class="accl"><?= $LSEL ?></div>
         <hr><button role="menuitem" type="button" id="outBtn" class="out">Sign out</button>
       </div></div>
   </header>

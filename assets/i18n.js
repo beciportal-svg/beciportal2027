@@ -8,15 +8,44 @@
 (function () {
   const LANGS = { en: 'English', ko: '한국어', ja: '日本語', tw: '繁體中文', zh: '简体中文', vi: 'Tiếng Việt', mn: 'Монгол' };
   const LOC = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', tw: 'zh-TW', zh: 'zh-CN', vi: 'vi-VN', mn: 'mn-MN' };
-  const pick = () => { try { const s = localStorage.getItem('bp_lang'); if (s && LANGS[s]) return s; } catch (e) {}
+  /* Which language?
+     1. the one the person picked with 🌐 (bp_lang), until they pick "Automatic" again
+     2. after sign-in: the account's country (agency country; a sales manager's first country) – bp_lang_c
+     3. before sign-in: the device's time zone (Seoul → 한국어 …), then the device language
+     4. English */
+  const CTRY = [[/korea/, 'ko'], [/japan/, 'ja'], [/taiwan|hong ?kong|macau|macao/, 'tw'], [/china|prc/, 'zh'], [/viet/, 'vi'], [/mongol/, 'mn']];
+  const TZ = { 'Asia/Seoul': 'ko', 'Asia/Tokyo': 'ja', 'Asia/Taipei': 'tw', 'Asia/Hong_Kong': 'tw', 'Asia/Macau': 'tw', 'Asia/Shanghai': 'zh', 'Asia/Chongqing': 'zh', 'Asia/Harbin': 'zh', 'Asia/Urumqi': 'zh',
+    'Asia/Ho_Chi_Minh': 'vi', 'Asia/Saigon': 'vi', 'Asia/Ulaanbaatar': 'mn', 'Asia/Ulan_Bator': 'mn', 'Asia/Hovd': 'mn', 'Asia/Choibalsan': 'mn' };
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const device = () => { let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} if (TZ[z]) return TZ[z];
     const n = (navigator.language || 'en').toLowerCase(); if (n.startsWith('ko')) return 'ko'; if (n.startsWith('ja')) return 'ja'; if (n.startsWith('vi')) return 'vi'; if (n.startsWith('mn')) return 'mn';
     if (n.startsWith('zh')) return /tw|hk|mo|hant/.test(n) ? 'tw' : 'zh'; return 'en'; };
+  const auto = () => { const c = get('bp_lang_c'); return c && LANGS[c] ? c : device(); };
+  const pick = () => { const s = get('bp_lang'); return s && LANGS[s] ? s : auto(); };
   const L = pick(); let D = null, P = [], SEP = ', ';
-  const I18N = window.I18N = { lang: L, langs: LANGS, set(l) { try { localStorage.setItem('bp_lang', l); } catch (e) {} location.reload(); }, t: s => s };
+  const I18N = window.I18N = { lang: L, langs: LANGS, manual: !!(get('bp_lang') && LANGS[get('bp_lang')]),
+    set(l) { put('bp_lang', l === 'auto' ? null : l); location.reload(); },
+    /* called after sign-in with the account's country; true = page reloads into that language */
+    fromCountry(c) { c = String(c || '').toLowerCase(); const hit = CTRY.find(([r]) => r.test(c)); const l = hit ? hit[1] : (c ? 'en' : null);
+      if (l == null) { if (get('bp_lang_c')) { put('bp_lang_c', null); } return false; }
+      if (get('bp_lang_c') === l) return false; put('bp_lang_c', l); if (!I18N.manual && l !== L) { location.reload(); return true; } return false; },
+    t: s => s };
   document.documentElement.lang = LOC[L].slice(0, 2) === 'zh' ? LOC[L] : LOC[L].slice(0, 2);
-  /* language pickers (🌐 on the sign-in card and in the account menu) */
-  const fill = () => document.querySelectorAll('select.lsel-s').forEach(s => { if (s.options.length) return;
-    for (const k in LANGS) s.add(new Option(LANGS[k], k, false, k === L)); s.addEventListener('change', () => I18N.set(s.value)); });
+  /* the 🌐 button (sign-in page and top bar) */
+  const CODE = { en: 'EN', ko: 'KO', ja: 'JA', tw: '繁', zh: '简', vi: 'VI', mn: 'MN' };
+  const AUTO = { en: 'Automatic', ko: '자동', ja: '自動', tw: '自動', zh: '自动', vi: 'Tự động', mn: 'Автомат' };
+  const closeAll = () => document.querySelectorAll('.lw .lpop').forEach(p => { p.hidden = true; p.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+  const fill = () => document.querySelectorAll('.lw').forEach(w => { if (w.dataset.ok) return; w.dataset.ok = 1;
+    const btn = w.querySelector('.lbtn'), pop = w.querySelector('.lpop'); w.querySelector('.lcode').textContent = CODE[L];
+    const a = auto(), row = (k, label, sub, on) => `<button type="button" role="option" data-l="${k}" aria-selected="${on}"><span lang="${LOC[k] ? LOC[k] : LOC[L]}">${label}</span>${sub ? `<small>${sub}</small>` : ''}${on ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
+    pop.innerHTML = row('auto', AUTO[L], LANGS[a], !I18N.manual) + '<hr>' + Object.keys(LANGS).map(k => row(k, LANGS[k], '', I18N.manual && k === L)).join('');
+    btn.addEventListener('click', e => { e.stopPropagation(); const o = pop.hidden; closeAll(); pop.hidden = !o; btn.setAttribute('aria-expanded', String(o)); if (o) (pop.querySelector('[aria-selected=true]') || pop.firstChild).focus(); });
+    pop.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; const k = b.dataset.l;
+      if ((k === 'auto' && !I18N.manual) || (k === L && I18N.manual)) return closeAll(); I18N.set(k); });
+    pop.addEventListener('keydown', e => { const bs = [...pop.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+      if (e.key === 'Escape') { closeAll(); btn.focus(); } }); });
+  document.addEventListener('click', e => { if (!e.target.closest('.lw')) closeAll(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
   if (L === 'en') return;
   const norm = s => s.replace(/\s+/g, ' ').trim();

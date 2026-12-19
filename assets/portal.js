@@ -137,6 +137,7 @@ const navQ = () => NAVV.split('?')[1];
 async function start() {
   try { B = await api('me'); } catch (e) { view.innerHTML = `<div class="card"><h2>Could not load beciportal</h2><p class="note">${esc(e.message)}</p><button class="b p" onclick="location.reload()">Try again</button></div>`; return; }
   ME = B.me; ROLE = ME.role;
+  if (window.I18N && I18N.fromCountry(ME.langCountry)) return;   /* reloads into the account's language */
   if (ROLE !== 'student' && Array.isArray(ME.pages)) { const ok = k => k === 'home' || ME.pages.includes(k); MENU[ROLE] = MENU[ROLE].filter(ok); TABS[ROLE] = (TABS[ROLE] || []).filter(ok); }
   if (ROLE !== 'student' && !MENU[ROLE].includes('guide')) MENU[ROLE].push('guide');
   document.body.classList.toggle('ro-ag', ROLE === 'director'); document.body.classList.toggle('ro-ag2', ROLE === 'marketing');
@@ -1646,7 +1647,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
-  { v: '1.7', k: 'new', t: 'The system in your language', p: 'Tap 🌐 on the sign-in page or in your account menu (top right) and choose 한국어, 日本語, 繁體中文, 简体中文, Tiếng Việt or Монгол. Menus, pages, messages, Mabi and the Guide change. Names, agencies, courses and rooms stay as written.', ok: true },
+  { v: '1.7', k: 'new', t: 'The system in your language', p: 'The language is chosen for you from the country of your agency (Korea → 한국어, Japan → 日本語, Taiwan → 繁體中文, China → 简体中文, Vietnam → Tiếng Việt, Mongolia → Монгол). To change it, tap 🌐 at the top. Names, agencies, courses and rooms stay as written.', ok: true },
   { v: '1.6', k: 'better', t: 'Cleaner and faster', p: 'Shorter page titles and descriptions, no repeated buttons on the Dashboard, “Arriving soon” instead of a second list, every registration gets its number (C-2026-…) at once, and Approvals opens in one step.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right. He greets you with what needs you today, shows questions for your account, opens pages for you (“open invoices”), and answers: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Smart Mabi (optional)', p: 'Rooms & Prices › Smart Mabi: add a free Groq key or a Claude key, and Mabi answers any other question too – only from the system’s data, with daily limits.', ok: ROLE === 'super' },
