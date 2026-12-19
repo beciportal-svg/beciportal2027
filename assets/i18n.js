@@ -32,13 +32,13 @@
     t: s => s };
   document.documentElement.lang = LOC[L].slice(0, 2) === 'zh' ? LOC[L] : LOC[L].slice(0, 2);
   /* the 🌐 button (sign-in page and top bar) */
-  const CODE = { en: 'EN', ko: 'KO', ja: 'JA', tw: '繁', zh: '简', vi: 'VI', mn: 'MN' };
+  const CODE = { en: 'EN', ko: 'KR', ja: 'JP', tw: 'TW', zh: 'CN', vi: 'VN', mn: 'MN' };
   const AUTO = { en: 'Automatic', ko: '자동', ja: '自動', tw: '自動', zh: '自动', vi: 'Tự động', mn: 'Автомат' };
   const closeAll = () => document.querySelectorAll('.lw .lpop').forEach(p => { p.hidden = true; p.previousElementSibling.setAttribute('aria-expanded', 'false'); });
   const fill = () => document.querySelectorAll('.lw').forEach(w => { if (w.dataset.ok) return; w.dataset.ok = 1;
     const btn = w.querySelector('.lbtn'), pop = w.querySelector('.lpop'); w.querySelector('.lcode').textContent = CODE[L];
-    const a = auto(), row = (k, label, sub, on) => `<button type="button" role="option" data-l="${k}" aria-selected="${on}"><span lang="${LOC[k] ? LOC[k] : LOC[L]}">${label}</span>${sub ? `<small>${sub}</small>` : ''}${on ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
-    pop.innerHTML = row('auto', AUTO[L], LANGS[a], !I18N.manual) + '<hr>' + Object.keys(LANGS).map(k => row(k, LANGS[k], '', I18N.manual && k === L)).join('');
+    const a = auto(), row = (k, code, label, sub, on) => `<button type="button" role="option" data-l="${k}" aria-selected="${on}"><em>${code}</em><span lang="${LOC[k] ? LOC[k] : LOC[L]}">${label}</span>${sub ? `<small>${sub}</small>` : ''}${on ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
+    pop.innerHTML = row('auto', 'A', AUTO[L], CODE[a], !I18N.manual) + '<hr>' + Object.keys(LANGS).map(k => row(k, CODE[k], LANGS[k], '', I18N.manual && k === L)).join('');
     btn.addEventListener('click', e => { e.stopPropagation(); const o = pop.hidden; closeAll(); pop.hidden = !o; btn.setAttribute('aria-expanded', String(o)); if (o) (pop.querySelector('[aria-selected=true]') || pop.firstChild).focus(); });
     pop.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; const k = b.dataset.l;
       if ((k === 'auto' && !I18N.manual) || (k === L && I18N.manual)) return closeAll(); I18N.set(k); });

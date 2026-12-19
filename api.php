@@ -787,14 +787,15 @@ case 'setup_item':
 case 'mabi':
     $m = need();
     require_once __DIR__ . '/lib/mabi.php';
+    mb_lang(str('lang', 5) ?: 'en');
     if (str('q') === '__today') out(mabi_today($m));
     $q = str('q', 1500); if ($q === '') fail('Ask me something.');
     session_write_close();
     if (empty($IN['smart']) && ($r = mabi_builtin($q, $m))) out($r + ['src' => 'data']);
     $hist = is_array($IN['hist'] ?? null) ? $IN['hist'] : [];
     $r = mabi_ai($q, $m, $hist);
-    if (($r['err'] ?? '') === 'nokey') out(['text' => "I can answer questions about free beds, prices, approvals, arrivals and invoices – and \"how do I …\" questions from the Guide. Try one of the buttons below." . ($m['role'] === 'super' ? ' For any other question, add a Smart Mabi key in Rooms & Prices › Smart Mabi.' : ''), 'src' => 'help', 'smart' => false]);
-    if (($r['err'] ?? '') === 'ai') { logit('mabi_error', $r['detail']); out(['text' => 'Smart Mabi could not answer right now. Please try again in a moment, or ask me about beds, prices, approvals, arrivals or invoices.', 'src' => 'help']); }
+    if (($r['err'] ?? '') === 'nokey') out(['text' => mt('nokey', [], "I can answer questions about free beds, prices, approvals, arrivals and invoices – and \"how do I …\" questions from the Guide. Try one of the buttons below.") . ($m['role'] === 'super' ? ' For any other question, add a Smart Mabi key in Rooms & Prices › Smart Mabi.' : ''), 'src' => 'help', 'smart' => false]);
+    if (($r['err'] ?? '') === 'ai') { logit('mabi_error', $r['detail']); out(['text' => mt('aierr', [], 'Smart Mabi could not answer right now. Please try again in a moment, or ask me about beds, prices, approvals, arrivals or invoices.'), 'src' => 'help']); }
     logit('mabi', mb_substr($q, 0, 120));
     out($r);
 

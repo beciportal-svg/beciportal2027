@@ -708,6 +708,8 @@ const natCode = n => NATC[String(n || '').trim().toLowerCase()] || String(n || '
 const dayN = d => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5);
 const plusDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0, 10);
 const mdy = d => (+d.slice(5, 7)) + '.' + (+d.slice(8, 10));
+/* "May 9": where a stay begins or ends outside the weeks on screen */
+const bdShort = d => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 SCREENS.board = async () => {
   if (!BD.from) BD.from = B.today;
   if (ME.campus && ROLE === 'director' && !BD.set) BD.campus = ME.campus;
@@ -721,13 +723,13 @@ SCREENS.board = async () => {
   const out = $('#bdOut'); let D = null, seq = 0;
   const draw = () => {
     const N = D.weeks.length, from = dayN(D.from), span = N * 7, q = BD.q.trim().toLowerCase();
-    const pos = s => { const a = Math.max(dayN(s.start), from), z = Math.min(dayN(s.end), from + span - 1); return `left:${(a - from) / span * 100}%;width:${(z - a + 1) / span * 100}%`; };
+    const pos = s => { const e = dayN(s.end) + (new Date(s.end + 'T00:00').getDay() === 6 ? 1 : 0), a = Math.max(dayN(s.start), from), z = Math.min(e, from + span - 1); return `left:${(a - from) / span * 100}%;width:${(z - a + 1) / span * 100}%`; };
     const tw = D.weeks.findIndex(w => w.a <= B.today && w.z >= B.today);
     const lanesOf = stays => { const L = []; stays.slice().sort((x, y) => x.start < y.start ? -1 : 1).forEach(s => { let k = 0; while (L[k] && L[k][L[k].length - 1].end >= s.start) k++; (L[k] = L[k] || []).push(s); }); return L; };
     let used = 0, beds = 0, arr = 0, dep = 0;
     const W = D.weeks[tw >= 0 ? tw : 0], wkA = W.a, wkZ = W.z;
     const bar = s => { const hit = q && (s.name.toLowerCase().includes(q) || String(s.nat).toLowerCase().includes(q) || natCode(s.nat).toLowerCase() === q || String(s.agency).toLowerCase().includes(q));
-      return `<button type="button" class="bb ${s.status === 'pending' ? 'pend' : 'ok'}${s.clash ? ' clash' : ''}${q ? (hit ? ' hit' : ' dim') : ''}${s.start < D.from ? ' cutl' : ''}${s.end > D.to ? ' cutr' : ''}" style="${pos(s)}" data-bs="${s.id}" title="${esc(`${s.room ? 'Room ' + s.room + ' · ' : ''}${s.name} (${s.g}) · ${s.nat} · ${s.weeks} weeks · ${fd(s.start)} – ${fd(s.end)} · ${s.agency}${s.status === 'pending' ? ' · waiting for approval' : ''}`)}"><b>${esc(s.name)}</b><span>${esc(natCode(s.nat))} · ${s.weeks}W${s.part ? ' · P' + s.part : ''}</span></button>`; };
+      return `<button type="button" class="bb ${s.status === 'pending' ? 'pend' : 'ok'}${s.clash ? ' clash' : ''}${q ? (hit ? ' hit' : ' dim') : ''}${s.start < D.from ? ' cutl' : ''}${s.end > D.to ? ' cutr' : ''}" style="${pos(s)}" data-bs="${s.id}" title="${esc(`${s.room ? 'Room ' + s.room + ' · ' : ''}${s.name} (${s.g}) · ${s.nat} · ${s.weeks} weeks · ${fd(s.start)} – ${fd(s.end)} · ${s.agency}${s.status === 'pending' ? ' · waiting for approval' : ''}`)}">${s.start < D.from ? `<em class="bbl" aria-hidden="true">${esc(bdShort(s.start))} ←</em>` : ''}<b>${esc(s.name)}</b><span>${esc(natCode(s.nat))} · ${s.weeks}W${s.part ? ' · P' + s.part : ''}</span><span class="bbd">${esc(bdShort(s.start))} – ${esc(bdShort(s.end))}</span>${s.end > D.to ? `<em class="bbr" aria-label="until ${esc(fd(s.end))}">→ ${esc(bdShort(s.end))}</em>` : ''}</button>`; };
     const roomRow = (t, r, loose) => { const L = lanesOf(r.stays), n = Math.max(1, L.length);   // one line per bed in use, not per empty bed
       const now = r.stays.filter(s => s.start <= wkZ && s.end >= wkA).length;
       used += now; r.stays.forEach(s => { if (s.start >= wkA && s.start <= wkZ) arr++; if (s.end >= wkA && s.end <= wkZ) dep++; });
@@ -741,7 +743,7 @@ SCREENS.board = async () => {
     $('#bdTypes').innerHTML = `<option value="">All room types (${D.types.length})</option>` + D.types.map(t => `<option value="${t.id}"${BD.type === t.id ? ' selected' : ''}>${esc((t.building ? t.building.replace(/^EOP /, '') + ' · ' : '') + t.name)} (${t.rooms.length})</option>`).join(''); $('#bdTypes').hidden = D.types.length < 2;
     out.innerHTML = D.types.length ? `<div class="bdsc"><div class="bd" style="--n:${N}">
       <div class="bdh"><div class="bdn">Room</div><div class="bdw">${D.weeks.map((w, i) => { const d = new Date(w.a + 'T00:00'), newM = !i || w.a.slice(5, 7) !== D.weeks[i - 1].a.slice(5, 7);
-        return `<div class="${i === tw ? 'now' : ''}${newM ? ' nm' : ''}" title="${esc(fd(w.a) + ' – ' + fd(w.z))}"><small>${newM ? d.toLocaleDateString('en-US', { month: 'short' }) : '&nbsp;'}</small><b>${d.getDate()}</b></div>`; }).join('')}</div></div>
+        return `<div class="${i === tw ? 'now' : ''}${newM ? ' nm' : ''}" title="${esc(fd(w.a) + ' – ' + fd(w.z))}"><small>${newM ? d.toLocaleDateString('en-US', { month: 'short' }) : '&nbsp;'}</small><b>${d.getDate()}<i class="bdz">–${new Date(plusDays(w.a, 5) + 'T00:00').getDate()}</i></b></div>`; }).join('')}</div></div>
       ${sections}${tw >= 0 ? `<i class="bdnow" style="--i:${tw}"></i>` : ''}</div></div>` : `<p class="empty">No room types at this campus yet.${D.can_edit ? ' Tap ⋯ More › New room type.' : ''}</p>`;
     $('#bdRng').textContent = `${fd(D.from).replace(/, \d{4}$/, '')} – ${fd(D.to)}`;
     $('#bdSum').textContent = D.types.length ? `${tw >= 0 ? 'This week' : 'Week of ' + fd(wkA)}: ${used} of ${beds} beds used · ${arr} arriving · ${dep} leaving` : '';
@@ -1344,19 +1346,27 @@ function canList() {
 }
 /* ---------- Mabi: ask about beds, prices, approvals, arrivals, invoices and how-to (Smart Mabi answers the rest) ---------- */
 let MB_HIST = [];
-function mabiSheet() {
+function mabiSheet(toggle) {
   const av = `<span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span>`;
   /* suggestions only for the pages this account can use (Role access decides) */
   const ag = ROLE === 'agent', C = ME.campus || 'EOP';
   const chips = [has('approvals') && 'What is waiting for me?', has('rooms') && (ag ? 'Free beds next Monday' : `Free beds at ${C} next week`), has('quote') && (ag ? '8 weeks at Sparta – how much?' : 'Prices for 12 weeks at City'),
     has('students') && (ag ? 'My students arriving soon' : 'Arriving in the next 14 days'), has('invoices') && 'Unpaid invoices', has('register') && 'How do I register a student?',
     has('setup') && 'How do I change prices?', ROLE === 'super' && 'How do I add an account?', 'What can my account do?'].filter(Boolean);
-  const el = sheet('Mabi', `<div class="mbch" id="mbCh"><div class="mbm bot">${av}<div class="mbb" id="mbHi">Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜, your helper. <span class="mbdots"><i></i><i></i><i></i></span></div></div></div>
-    <div class="mbchips" id="mbChips">${chips.map(c => `<button type="button" class="chipb">${esc(c)}</button>`).join('')}</div>`,
-    `<form class="mbin" id="mbIn"><input type="text" id="mbQ" placeholder="Ask Mabi…" autocomplete="off" maxlength="600" aria-label="Ask Mabi"><button class="b p" type="submit" aria-label="Send">➤</button></form>`);
-  el.classList.add('mbsheet');
+  /* a chat window docked at the bottom right (bottom of the screen on phones) – not a pop-up: the page stays usable */
+  let el = $('#mbWin');
+  if (el) { el.hidden = toggle ? !el.hidden : false; $('#mbFab').classList.toggle('on', !el.hidden); document.body.classList.toggle('mbopen', !el.hidden); if (!el.hidden) { const q = $('#mbQ', el); if (matchMedia('(pointer:fine)').matches) q.focus(); } return; }
+  el = document.createElement('section'); el.className = 'mbwin'; el.id = 'mbWin'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Mabi');
+  el.innerHTML = `<header class="mbwh">${av}<div><b>Mabi</b><small>Your helper</small></div><button type="button" class="ib mbx" aria-label="Close Mabi">✕</button></header>
+    <div class="mbwb"><div class="mbch" id="mbCh"><div class="mbm bot">${av}<div class="mbb" id="mbHi">Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜, your helper. <span class="mbdots"><i></i><i></i><i></i></span></div></div></div></div>
+    <div class="mbwf"><div class="mbchips" id="mbChips">${chips.map(c => `<button type="button" class="chipb">${esc(c)}</button>`).join('')}</div>
+    <form class="mbin" id="mbIn"><input type="text" id="mbQ" placeholder="Ask Mabi…" autocomplete="off" maxlength="600" aria-label="Ask Mabi"><button class="b p" type="submit" aria-label="Send">➤</button></form></div>`;
+  document.body.appendChild(el); $('#mbFab').classList.add('on'); document.body.classList.add('mbopen');
+  const closeWin = () => { el.hidden = true; $('#mbFab').classList.remove('on'); document.body.classList.remove('mbopen'); };
+  $('.mbx', el).addEventListener('click', closeWin);
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { closeWin(); $('#mbFab').focus(); } });
   const ch = $('#mbCh', el), qi = $('#mbQ', el);
-  const add = (who, html) => { ch.insertAdjacentHTML('beforeend', `<div class="mbm ${who}">${who === 'bot' ? av : ''}<div class="mbb">${html}</div></div>`); ch.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' }); return ch.lastElementChild; };
+  const add = (who, html) => { ch.insertAdjacentHTML('beforeend', `<div class="mbm ${who}">${who === 'bot' ? av : ''}<div class="mbb">${html}</div></div>`); const box = $('.mbwb', el); requestAnimationFrame(() => box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' })); return ch.lastElementChild; };
   const fmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => /^\s*[-•*]\s+/.test(l) ? `<li>${l.replace(/^\s*[-•*]\s+/, '')}</li>` : l).join('\n').replace(/(<li>.*?<\/li>\n?)+/gs, m => `<ul>${m.replace(/\n/g, '')}</ul>`).replace(/\n/g, '<br>');
   const answer = r => { let h = fmt(r.text || '');
     if (r.table && r.table.rows && r.table.rows.length) h += `<div class="mbt"><table><thead><tr>${r.table.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.table.rows.slice(0, 40).map(rw => `<tr>${rw.map(x => `<td>${esc(String(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -1365,35 +1375,43 @@ function mabiSheet() {
     return h; };
   /* "how do I …" and "what can my account do" are answered from the Guide, right here */
   const guide = q => { const t = q.toLowerCase();
-    if (/what can (i|my account)|my access|my pages/.test(t)) { const { can, cant } = canList(); return `You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ME.roleName || ROLE)}</b>.<ul>${can.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${cant.length ? `<b>Not with this account</b><ul class="cant">${cant.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`; }
+    if (/what can (i|my account)|my access|my pages|내 계정|권한|できること|アクセス|我的帳號|我的账号|權限|权限|tài khoản của tôi|quyền|бүртгэл юу|миний эрх/.test(t)) { const { can, cant } = canList(); return `You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + (ME.agency || '') : ME.roleName || ROLE)}</b>.<ul>${can.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${cant.length ? `<b>Not with this account</b><ul class="cant">${cant.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`; }
+    /* other languages: "어떻게 …", "どうやって …", "如何 …", "làm sao …", "яаж …" – match the Guide in that language */
+    const HOW = /어떻게|방법|どうやって|方法|やり方|如何|怎麼|怎么|làm sao|làm thế nào|cách|яаж|хэрхэн/;
+    if (window.I18N && I18N.lang !== 'en' && HOW.test(t)) {
+      const bi = x => { const a = new Set(), y = x.toLowerCase().replace(/[\s.,!?()“”"'–-]+/g, ''); for (let i = 0; i < y.length - 1; i++) a.add(y.slice(i, i + 2)); return a; };
+      const qb = bi(t); let bt = null, bs = 0;
+      TUTS().forEach(x => { const tb = bi(I18N.t(x.t)); let n = 0; tb.forEach(g => { if (qb.has(g)) n++; }); const sc2 = n / Math.max(3, tb.size) + n * .05; if (n >= 2 && sc2 > bs) { bs = sc2; bt = x; } });
+      if (bt) return `<b>${esc(bt.t)}</b><ol>${bt.steps.map(([a, b]) => `<li><b>${esc(a)}</b> – <span>${b}</span></li>`).join('')}</ol><button type="button" class="lnk mbgo" data-go="guide">Open the Guide ›</button>`;
+    }
     if (!/\b(how|where|can i|steps|tutorial|guide)\b/.test(t)) return null;
     const words = t.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3 && !['how', 'where', 'what', 'with', 'this', 'that', 'there', 'student', 'students'].includes(w));
     let best = null, sc = 0; TUTS().forEach(x => { const hay = (x.t + ' ' + x.sub + ' ' + x.steps.map(s => s.join(' ')).join(' ')).toLowerCase(); const n = words.filter(w => hay.includes(w)).length + words.filter(w => x.t.toLowerCase().includes(w)).length * 2; if (n > sc) { sc = n; best = x; } });
     if (!best || sc < 2) return null;
-    return `<b>${esc(best.t)}</b><ol>${best.steps.map(([a, b]) => `<li><b>${esc(a)}</b> – ${b.replace(/<[^>]+>/g, '')}</li>`).join('')}</ol><button type="button" class="lnk mbgo" data-go="guide">Open the Guide ›</button>`; };
+    return `<b>${esc(best.t)}</b><ol>${best.steps.map(([a, b]) => `<li><b>${esc(a)}</b> – <span>${b}</span></li>`).join('')}</ol><button type="button" class="lnk mbgo" data-go="guide">Open the Guide ›</button>`; };
   /* "open invoices", "go to room check", "register a student" → a button straight to that page */
   const PG = { register: /regist/, quote: /quot/, approvals: /approv/, invoices: /invoice/, agencies: /agenc/, setup: /rooms & prices|prices?\b|setup|settings/, rooms: /room check|rooms\b|beds?\b|comprehensive/, users: /users?|accounts?|roles?/, logs: /\blogs?\b/, guide: /guide|tutorial|what.?s new/, profile: /profile|password|photo/, students: /students?\b|student list/ };
-  const openIntent = q => { const t = q.toLowerCase(); const m = t.match(/^(open|go to|show me|take me to|i want to)\s+(.+)/) || (/^(register|make a quotation|new quotation)/.test(t) ? [0, 0, t] : null); if (!m) return null;
+  const openIntent = q => { const t = q.toLowerCase(); const m = t.match(/^(open|go to|show me|take me to|i want to)\s+(.+)/) || (window.I18N && I18N.lang !== 'en' && (() => { const k = Object.keys(PG).find(k => NAMES[k] && t.includes(I18N.t(NAMES[k]).toLowerCase()) && /열어|열기|보여|가기|開いて|開く|開啟|打开|打開|mở|нээ/.test(t)); return k ? [0, 0, NAMES[k].toLowerCase()] : null; })()) || (/^(register|make a quotation|new quotation)/.test(t) ? [0, 0, t] : null); if (!m) return null;
     const k = Object.keys(PG).find(k => PG[k].test(m[2]) && (k === 'guide' || k === 'profile' || has(k))); if (!k) return null;
     return `Sure – <button type="button" class="lnk mbgo" data-go="${k}">Open ${esc(NAMES[k] || k)} ›</button>`; };
   const ask = async q => { q = q.trim(); if (!q) return; add('me', esc(q)); qi.value = '';
-    if (/^(help|hi|hello|hey|what can you do\??)$/i.test(q)) { add('bot', `I can help with:<ul>${['free beds on any date (“free beds at Sparta on jan 11”)', 'prices and totals (“12 weeks at City”)', has('approvals') ? 'what is waiting for approval' : '', 'who is arriving', has('invoices') ? 'unpaid invoices' : '', '“how do I …” for anything in the system', 'opening a page (“open invoices”)'].filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`); return; }
+    if (/^(help|hi|hello|hey|what can you do\??|안녕\S*|도움말?|こんにちは|ヘルプ|你好|您好|幫助|帮助|xin chào|chào|giúp|сайн уу|сайн байна уу|тусламж)[!?.！？。]*$/i.test(q)) { add('bot', `I can help with:<ul>${['free beds on any date (“free beds at Sparta on jan 11”)', 'prices and totals (“12 weeks at City”)', has('approvals') ? 'what is waiting for approval' : '', 'who is arriving', has('invoices') ? 'unpaid invoices' : '', '“how do I …” for anything in the system', 'opening a page (“open invoices”)'].filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`); return; }
     const o = openIntent(q); if (o) { add('bot', o); return; }
     const g = guide(q); if (g) { add('bot', g); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: '(answered from the Guide)' }); return; }
     const wait = add('bot', '<span class="mbdots"><i></i><i></i><i></i></span>');
-    try { const r = await api('mabi', { q, hist: MB_HIST.slice(-6) }); wait.querySelector('.mbb').innerHTML = answer(r); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: r.text || '' }); MB_HIST = MB_HIST.slice(-12); }
+    try { const r = await api('mabi', { q, hist: MB_HIST.slice(-6), lang: window.I18N ? I18N.lang : 'en' }); wait.querySelector('.mbb').innerHTML = answer(r); MB_HIST.push({ r: 'user', t: q }, { r: 'assistant', t: r.text || '' }); MB_HIST = MB_HIST.slice(-12); }
     catch (e) { wait.querySelector('.mbb').textContent = e.message; } };
-  api('mabi', { q: '__today' }).then(t => { const hi = $('#mbHi', el); if (!hi) return;
+  api('mabi', { q: '__today', lang: window.I18N ? I18N.lang : 'en' }).then(t => { const hi = $('#mbHi', el); if (!hi) return;
     hi.innerHTML = `Hi ${esc((ME.name || '').split(' ')[0])}! I'm Mabi 🦜, your helper. You are signed in as <b>${esc(t.role)}</b>.`
       + (t.today.length ? `<div class="mbtd"><b>Today</b>${t.today.map(([x, go]) => `<button type="button" class="mbti" data-go="${go}">${esc(x)} ›</button>`).join('')}</div>` : '<div class="mbtd">Nothing is waiting for you today ✓</div>')
       + '<div style="margin-top:6px">Ask me anything about the system, or tap a question below.</div>'; }).catch(() => { const hi = $('#mbHi', el); if (hi) hi.innerHTML = "Hi! I'm Mabi 🦜 Ask me about beds, prices, approvals, arrivals, invoices – or how to do something here."; });
   $('#mbIn', el).addEventListener('submit', e => { e.preventDefault(); ask(qi.value); });
   $('#mbChips', el).addEventListener('click', e => { const b = e.target.closest('.chipb'); if (b) ask(b.textContent); });
-  ch.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeSheet(); setTimeout(() => navTo(g.dataset.go), 200); } });
+  ch.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { if (innerWidth < 700) closeWin(); navTo(g.dataset.go); } });
   if (matchMedia('(pointer:fine)').matches) setTimeout(() => qi.focus(), 300);
 }
-function helpSheet() {
-  if (ROLE !== 'student') return mabiSheet();
+function helpSheet(toggle) {
+  if (ROLE !== 'student') return mabiSheet(toggle === true);
   const { can, cant } = canList();
   sheet('What can my account do?', `<div class="acts"><span class="mbav sm">${$('#mbFab .mbav').innerHTML}</span><p style="margin:0">Hi, I'm Mabi! You are signed in as <b>${esc(ROLE === 'agent' ? 'Agent · ' + ME.agency : ROLE === 'student' ? 'Student' : ME.roleName)}</b>.</p></div>
     <ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${cant.length ? `<b style="font-size:14px">Not with this account</b><ul class="can cant">${cant.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -1576,7 +1594,7 @@ SCREENS.profile = SCREENS.s_profile = async () => {
 };
 
 /* =================== GUIDE: tutorials, what's new, my access =================== */
-const WN_VER = '1.7';
+const WN_VER = '1.8';
 const has = k => MENU[ROLE].includes(k);
 const isMgr = () => ['super', 'sales', 'director', 'marketing'].includes(ROLE);
 /* each tutorial: who sees it, where "Show me" goes, what to highlight there, and the steps */
@@ -1636,6 +1654,7 @@ const TUTS = () => [
 ].filter(x => x.ok);
 /* What's new: versions, newest first. k = new | better | rule | fix */
 const RELEASES = [
+  { v: '1.8', d: '2026-12-19', t: 'Mabi chat window' },
   { v: '1.7', d: '2026-12-18', t: 'Your language' },
   { v: '1.6', d: '2026-12-18', t: 'Comprehensive room view' },
   { v: '1.5', d: '2026-12-18', t: 'Study plans over more campuses' },
@@ -1647,6 +1666,7 @@ const RELEASES = [
 ];
 const APP_VER = RELEASES[0].v;
 const NEWS = () => [
+  { v: '1.8', k: 'new', t: 'Mabi chat window, in your language', p: 'Mabi now opens as a chat window at the bottom of the screen, so you can keep working while you ask. He answers in your language too – you can ask in 한국어, 日本語, 中文, Tiếng Việt or Монгол.', ok: true },
   { v: '1.7', k: 'new', t: 'The system in your language', p: 'The language is chosen for you from the country of your agency (Korea → 한국어, Japan → 日本語, Taiwan → 繁體中文, China → 简体中文, Vietnam → Tiếng Việt, Mongolia → Монгол). To change it, tap 🌐 at the top. Names, agencies, courses and rooms stay as written.', ok: true },
   { v: '1.6', k: 'better', t: 'Cleaner and faster', p: 'Shorter page titles and descriptions, no repeated buttons on the Dashboard, “Arriving soon” instead of a second list, every registration gets its number (C-2026-…) at once, and Approvals opens in one step.', ok: ROLE !== 'student' },
   { v: '1.6', k: 'new', t: 'Mabi can answer questions', p: 'Tap Mabi at the bottom right. He greets you with what needs you today, shows questions for your account, opens pages for you (“open invoices”), and answers: free beds on a date, prices and totals (e.g. “8 weeks at Sparta”), what is waiting for approval, who is arriving, unpaid invoices, or “how do I …”. Answers come from the live system.', ok: ROLE !== 'student' },
@@ -1754,7 +1774,7 @@ acc.addEventListener('click', e => { e.stopPropagation(); const o = accM.hidden;
 document.addEventListener('click', e => { if (!accM.hidden && !e.target.closest('.acc')) closeAcc(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAcc(); });
 $('#outBtn').addEventListener('click', async () => { try { await api('logout'); } catch (e) {} location.href = './'; });
-$('#mbFab').addEventListener('click', helpSheet);
+$('#mbFab').addEventListener('click', () => helpSheet(true));
 const bellB = $('#bellBtn'), bellP = $('#bellP');
 const closeBell = () => { bellP.hidden = true; bellB.setAttribute('aria-expanded', 'false'); };
 bellB.addEventListener('click', e => { e.stopPropagation(); const o = bellP.hidden; bellP.hidden = !o; bellB.setAttribute('aria-expanded', String(o)); if (o) refreshCounts(); });
